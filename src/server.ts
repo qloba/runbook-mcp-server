@@ -38,7 +38,7 @@ export async function buildServer(state: McpState) {
   const mcp = new McpServer(
     {
       name: kebabToPascal(state.name),
-      version: '1.10.0'
+      version: '1.11.0'
     },
     {
       capabilities: {
