@@ -438,7 +438,8 @@ ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
             },
             description: `IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`${withPrefix('list-categories')}\`.`
           }
-        }
+        },
+        required: ['bookUid', 'name']
       },
       annotations: {
         destructiveHint: false,

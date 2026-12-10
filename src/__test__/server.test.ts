@@ -94,6 +94,13 @@ describe.each(ERAS)('%s era', (era: Era) => {
       }
     });
 
+    it('declares the required arguments of create-article', async () => {
+      const { tools } = await conn.client.listTools();
+      const tool = tools.find((t) => t.name === 'runbook-create-article');
+
+      expect(tool?.inputSchema.required).toEqual(['bookUid', 'name']);
+    });
+
     it('marks only write tools as non read-only', async () => {
       const { tools } = await conn.client.listTools();
       const writable = tools
