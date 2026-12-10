@@ -390,8 +390,8 @@ export type UpdateBookMutationVariables = {
   uid: string;
   name?: string;
   pathname?: string;
-  description?: string;
-  finishMessage?: string;
+  description?: string | null;
+  finishMessage?: string | null;
   showConfirmation?: boolean;
   hideFolders?: boolean;
   isHidden?: boolean;

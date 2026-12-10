@@ -194,7 +194,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
   });
 
   describe('update-book arguments', () => {
-    it('drops nulls and undeclared keys before calling the mutation', async () => {
+    it('drops undeclared keys before calling the mutation', async () => {
       respondToGraphql(runbook, {
         [updateBookQuery]: {
           updateBook: { book, success: true, errors: [] }
@@ -204,12 +204,40 @@ describe.each(ERAS)('%s era', (era: Era) => {
       await callTool(conn.client, 'runbook-update-book', {
         bookUid: 'bk_1',
         name: '経費精算',
-        description: null,
         bookType: 'document'
       });
 
-      const [variables] = variablesOf(runbook, updateBookQuery);
-      expect(Object.keys(variables).sort()).toEqual(['name', 'uid']);
+      expect(variablesOf(runbook, updateBookQuery)).toEqual([
+        { uid: 'bk_1', name: '経費精算' }
+      ]);
+    });
+
+    it('sends null to remove the description and the finish message', async () => {
+      respondToGraphql(runbook, {
+        [updateBookQuery]: {
+          updateBook: { book, success: true, errors: [] }
+        }
+      });
+
+      await callTool(conn.client, 'runbook-update-book', {
+        bookUid: 'bk_1',
+        description: null,
+        finishMessage: null
+      });
+
+      expect(variablesOf(runbook, updateBookQuery)).toEqual([
+        { uid: 'bk_1', description: null, finishMessage: null }
+      ]);
+    });
+
+    it('declares in its schema which settings accept null', async () => {
+      const { tools } = await conn.client.listTools();
+      const tool = tools.find((t) => t.name === 'runbook-update-book');
+      const properties = tool?.inputSchema.properties as Record<string, any>;
+
+      expect(properties.description.type).toEqual(['string', 'null']);
+      expect(properties.finishMessage.type).toEqual(['string', 'null']);
+      expect(properties.name.type).toBe('string');
     });
   });
 
