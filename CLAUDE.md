@@ -93,14 +93,14 @@ Write commit messages in English, even when the conversation, the issue or the P
 
 ## Release Process
 
-バージョンをリリースする際は以下の手順に従う:
+To release a version:
 
-1. `package.json`のバージョンを更新する
-2. 変更をコミットしてプッシュする
-3. GitHubでリリースを作成する（タグ名は `v1.2.3` 形式）
-4. GitHub Actionsが自動的に`.mcpb`ファイルをビルドしてリリースにアップロードする
+1. Update the version in `package.json`
+2. Commit and push the change
+3. Create a release on GitHub, tagged in the form `v1.2.3`
+4. GitHub Actions builds the `.mcpb` file and uploads it to the release
 
-ローカルで`.mcpb`ファイルを生成する場合は `pnpm package:mcpb` を実行する。生成されるファイルは `mcpb-output/runbook-mcp-server-x.x.x.mcpb`。
+To build the `.mcpb` file locally, run `pnpm package:mcpb`. It writes `mcpb-output/runbook-mcp-server-x.x.x.mcpb`.
 
 ## Workflow System
 
