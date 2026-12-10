@@ -160,23 +160,6 @@ function droppedFieldsWarning(
   return `${sent} :::input blocks were sent, but only ${properties.length} form fields were saved. Some blocks were dropped, most often because \`uid\` is missing or the closing line is not exactly \`:::\`. Compare \`properties\` with what you sent and fix the article.`;
 }
 
-/**
- * Keep only `keys` of the tool arguments, without null or undefined values,
- * so that a stray key or an explicit null never reaches a mutation.
- */
-function pickArgs<T extends object, K extends keyof T>(
-  args: T,
-  keys: readonly K[]
-): Pick<T, K> {
-  const picked = {} as Pick<T, K>;
-  for (const key of keys) {
-    if (args[key] !== undefined && args[key] !== null) {
-      picked[key] = args[key];
-    }
-  }
-  return picked;
-}
-
 function bookResult(baseUrl: string, book: BookSettings) {
   return {
     ...book,
@@ -898,7 +881,7 @@ ${getWorkflowGuideNotice(withPrefix)}`,
     },
 
     [withPrefix('update-book')]: {
-      description: `Change the settings of a Runbook book by its ID. Only the fields given are changed.
+      description: `Change the settings of a Runbook book by its ID. Only the fields given are changed; pass \`null\` as \`description\` or \`finishMessage\` to remove it.
 Requires the permission to edit the book, and changing \`isHidden\` requires the permission to manage it. ${PERMISSION_NOTICE}
 Changing \`pathname\` changes the URLs of the book and its articles; ask the user before doing it.`,
       inputSchema: {
@@ -918,13 +901,14 @@ Changing \`pathname\` changes the URLs of the book and its articles; ask the use
               'Path of the book in its URL: 3 to 32 characters of letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit.'
           },
           description: {
-            type: 'string',
-            description: 'Description of the book, up to 200 characters.'
+            type: ['string', 'null'],
+            description:
+              'Description of the book, up to 200 characters. `null` removes it.'
           },
           finishMessage: {
-            type: 'string',
+            type: ['string', 'null'],
             description:
-              'Workflow books only: the message shown when a process is completed, up to 2000 characters.'
+              'Workflow books only: the message shown when a process is completed, up to 2000 characters. `null` removes it, and the default message is shown.'
           },
           showConfirmation: {
             type: 'boolean',
@@ -953,26 +937,39 @@ Changing \`pathname\` changes the URLs of the book and its articles; ask the use
       },
       handler: async ({
         bookUid,
-        ...args
+        name,
+        pathname,
+        description,
+        finishMessage,
+        showConfirmation,
+        hideFolders,
+        isHidden
       }: {
         bookUid: string;
-      } & Omit<UpdateBookMutationVariables, 'uid'>) => {
-        const settings = pickArgs(args, [
-          'name',
-          'pathname',
-          'description',
-          'finishMessage',
-          'showConfirmation',
-          'hideFolders',
-          'isHidden'
-        ]);
+        name?: string;
+        pathname?: string;
+        description?: string | null;
+        finishMessage?: string | null;
+        showConfirmation?: boolean;
+        hideFolders?: boolean;
+        isHidden?: boolean;
+      }) => {
         const data = await runbook.graphql<
           any,
           UpdateBookMutation,
           UpdateBookMutationVariables
         >({
           query: updateBookQuery,
-          variables: { uid: bookUid, ...settings }
+          variables: {
+            uid: bookUid,
+            name,
+            pathname,
+            description,
+            finishMessage,
+            showConfirmation,
+            hideFolders,
+            isHidden
+          }
         });
         const book = data.updateBook.book;
         if (!book) {
@@ -1016,20 +1013,24 @@ In a workflow book, folders group related steps, such as "申請" (application) 
         readOnlyHint: false,
         title: 'Create Folder'
       },
-      handler: async (args: CreateFolderMutationVariables) => {
-        const variables = pickArgs(args, [
-          'bookUid',
-          'parentUid',
-          'name',
-          'executionOrder'
-        ]);
+      handler: async ({
+        bookUid,
+        parentUid,
+        name,
+        executionOrder
+      }: {
+        bookUid: string;
+        parentUid?: string;
+        name: string;
+        executionOrder?: string;
+      }) => {
         const data = await runbook.graphql<
           any,
           CreateFolderMutation,
           CreateFolderMutationVariables
         >({
           query: createFolderQuery,
-          variables
+          variables: { bookUid, parentUid, name, executionOrder }
         });
         const folder = data.createFolder.folder;
         if (!folder) {
@@ -1070,19 +1071,22 @@ The initial article of a workflow book is always first and cannot be moved. To m
         readOnlyHint: false,
         title: 'Order Articles'
       },
-      handler: async (args: OrderArticlesMutationVariables) => {
-        const variables = pickArgs(args, [
-          'folderUid',
-          'sourceUid',
-          'moveBefore'
-        ]);
+      handler: async ({
+        folderUid,
+        sourceUid,
+        moveBefore
+      }: {
+        folderUid: string;
+        sourceUid: string;
+        moveBefore?: string;
+      }) => {
         const data = await runbook.graphql<
           any,
           OrderArticlesMutation,
           OrderArticlesMutationVariables
         >({
           query: orderArticlesQuery,
-          variables
+          variables: { folderUid, sourceUid, moveBefore }
         });
         if (!data.orderArticles.success) {
           return mutationErrorResult(data.orderArticles.errors);
