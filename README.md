@@ -19,15 +19,16 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `categoryUid` (string): ID of the category. It always starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
     - `orderBy` (string): Sort field (updatedAt, createdAt, 'name', or 'popularity').
 - **`create-article`**
-  - Create a new article in a Runbook book, specified by its ID. The article body is in Markdown format. The article will be created in the root folder of the book. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
+  - Create a new article in a Runbook book, specified by its ID. The article body is in Markdown format. The article is added to the end of the given folder, or of the book's root folder. The result includes the form fields saved from `:::input` blocks (`properties`), and a `warning` when some blocks were dropped. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
     - `name` (string): Name of the article to create.
   - Optional inputs:
+    - `folderUid` (string): ID of the folder to create the article in. It always starts with 'fo_'. Default: the root folder of the book.
     - `bodyMarkdown` (string): Body of the article in Markdown format. If not provided, an empty article will be created.
     - `categoryUids` (array): IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
 - **`update-article`**
-  - Update an existing Runbook article by its ID. The article body is in Markdown format. You can specify categories for the article by their IDs, which always start with 'ca_'.
+  - Update an existing Runbook article by its ID. The article body is in Markdown format. The result includes the saved form fields, as for `create-article`. You can specify categories for the article by their IDs, which always start with 'ca_'.
   - Required inputs:
     - `articleUid` (string): ID of the article to update. It always starts with `ar_`. You can retrieve a list of articles with \`list-articles\`.
   - Optional inputs:
@@ -54,6 +55,54 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
   - Optional inputs:
     - `folderUid` (string): ID of the folder. It always starts with 'fo_'. If not provided, the root folder of the book will be used.
+- **`list-workspaces`**
+  - List the workspaces of the Runbook organization that the user can see.
+  - Optional inputs:
+    - `manageable` (boolean): If true, only the workspaces where the user can create books are returned.
+- **`create-book`**
+  - Create a workflow or document book in a workspace. Requires the permission to manage the workspace. The description tells the AI to confirm the workspace, name and pathname with the user first.
+  - Required inputs:
+    - `workspaceUid` (string): ID of the workspace. It always starts with 'ws_'.
+    - `name` (string): Name of the book.
+    - `bookType` (string): `workflow` or `document`. It cannot be changed later.
+  - Optional inputs:
+    - `pathname` (string): Path of the book in its URL. Generated if not provided.
+    - `description` (string): Description of the book.
+    - `finishMessage` (string): Workflow books only: the message shown when a process is completed.
+- **`update-book`**
+  - Change the settings of a book. Only the fields given are changed. Requires the permission to edit the book (to manage it for `isHidden`).
+  - Required inputs:
+    - `bookUid` (string): ID of the book. It always starts with 'bk_'.
+  - Optional inputs:
+    - `name`, `pathname`, `description`, `finishMessage` (string)
+    - `showConfirmation` (boolean): Workflow books only: show a confirmation screen before a process is completed.
+    - `hideFolders` (boolean): Hide the folders in the sidebar of the book.
+    - `isHidden` (boolean): Hide the book from the members of the workspace.
+- **`create-folder`**
+  - Create a folder in a book, at the end of its parent folder. In a workflow book, folders group related steps.
+  - Required inputs:
+    - `bookUid` (string): ID of the book. It always starts with 'bk_'.
+    - `name` (string): Name of the folder.
+  - Optional inputs:
+    - `parentUid` (string): ID of the parent folder. Default: the root folder of the book.
+    - `executionOrder` (string): Workflow books only: `in_order` (default) or `any_order`.
+- **`order-articles`**
+  - Reorder the articles and subfolders inside one folder. In a workflow book this changes the order of the steps.
+  - Required inputs:
+    - `folderUid` (string): ID of the folder whose contents are reordered.
+    - `sourceUid` (string): ID of the article or subfolder to move.
+  - Optional inputs:
+    - `moveBefore` (string): ID of the article or subfolder to place `sourceUid` before. If not provided, `sourceUid` is moved to the end of the folder.
+- **`move-article`**
+  - Move an article to another folder of its book, at the end of that folder.
+  - Required inputs:
+    - `articleUid` (string): ID of the article. It always starts with 'ar_'.
+    - `bookUid` (string): ID of the book the article is in.
+    - `folderUid` (string): ID of the folder to move the article to.
+- **`list-workflow-properties`**
+  - List every form field of every step of a workflow book, with the step it belongs to, and the field names used more than once (`duplicatedNames`). Requires the permission to edit the book.
+  - Required inputs:
+    - `bookUid` (string): ID of the workflow book. It always starts with 'bk_'.
 - **`search-articles`**
   - Search for articles using keywords from Runbook. The result does not include full article bodies as they are truncated to 200 characters. You will need to retrieve the full content by calling \`get-article\`.
   - Required inputs:
@@ -90,7 +139,7 @@ The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Sk
 - **`run-workflow`** (`skill://run-workflow/SKILL.md`)
   - Starting and continuing a workflow process: finding the user's pending processes, reading the current step with `get-process`, filling in `propertyValues`, uploading files, and following `run-process` to the next step.
 - **`create-workflow`** (`skill://create-workflow/SKILL.md`)
-  - Writing the steps of a workflow book: what an article is in a workflow, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, and which settings (folders, conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
+  - Building a workflow book: creating the book after the user confirms it, grouping and ordering the steps in folders, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, how to verify the fields, and which settings (conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
 
 ## Requirements
 
