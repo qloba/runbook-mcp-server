@@ -54,10 +54,9 @@ The new book has one initial article (its first step) in its root folder. Its ot
 1. **Understand the process.** Ask the user what the process is for, who takes part, what information is collected at each stage and which cases branch. Ask only what you cannot reasonably infer.
 2. **Find or create the book** (see "The book"). For an existing book, call \`${withPrefix('get-folder')}\` with the \`bookUid\` to see the existing steps and folders, \`${withPrefix('get-article')}\` for every step you are going to change, including the initial article, and \`${withPrefix('list-workflow-properties')}\` to see the fields already collected.
 3. **Propose the step list** before writing: for each step, its name, its purpose, its fields (name, type, required, choices), who works on it, and the folder it goes in if the process has phases. Let the user confirm or adjust it. A good split is one step per person or phase, for example "申請" (the requester fills in the claim), "上長承認" (the manager reviews it) and "経理処理" (accounting pays it).
-4. **Create the folders**, if any, with \`${withPrefix('create-folder')}\`, in the order they run. Keep the initial article in the root folder: it is always the first step.
-5. **Write the steps** in order: \`${withPrefix('update-article')}\` for the initial article, then \`${withPrefix('create-article')}\` for each following step, with the \`folderUid\` of its folder.
-6. **Verify** the steps (see "Verification").
-7. **Hand off** the remaining settings to the user.
+4. **Write the steps and create the folders in the order they run**, from top to bottom: \`${withPrefix('update-article')}\` for the initial article, then, for each following step or folder, \`${withPrefix('create-article')}\` (with the \`folderUid\` of its folder, if any) or \`${withPrefix('create-folder')}\`. Both add to the end of their folder, so a step of the root folder created after a folder ends up below that folder: create it before the folder, or move it with \`${withPrefix('order-articles')}\`. Keep the initial article in the root folder: it is always the first step.
+5. **Verify** the steps (see "Verification").
+6. **Hand off** the remaining settings to the user.
 
 Do not call \`${withPrefix('run-process')}\` to test the workflow: it creates a real process, and can notify the assignees and run the configured actions. \`${withPrefix('get-process')}\` is read-only and safe to use.
 

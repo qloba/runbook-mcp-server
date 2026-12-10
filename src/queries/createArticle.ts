@@ -24,6 +24,9 @@ export default `
         properties {
           ...ArticleProperty
         }
+        book {
+          bookType
+        }
       }
       success
       errors {

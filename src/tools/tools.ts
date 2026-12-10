@@ -117,18 +117,64 @@ function mutationErrorResult(
   };
 }
 
+/** Count the `:::input` lines of `markdown` that are outside code fences. */
+function countInputBlocks(markdown: string): number {
+  let fence: string | null = null;
+  let count = 0;
+  for (const line of markdown.split('\n')) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      // A closing fence uses the same character, at least as many times,
+      // and nothing else on the line
+      if (
+        marker &&
+        marker[0] === fence[0] &&
+        marker.length >= fence.length &&
+        /^ {0,3}(`+|~+)[ \t]*$/.test(line)
+      ) {
+        fence = null;
+      }
+    } else if (marker) {
+      fence = marker;
+    } else if (/^:::input\b/.test(line)) {
+      count++;
+    }
+  }
+  return count;
+}
+
 /**
  * Warn when fewer form fields were saved than `:::input` blocks were sent:
  * a block without `uid` or with a malformed closing line is dropped silently.
  */
 function droppedFieldsWarning(
   bodyMarkdown: string | undefined,
-  properties: ArticleProperty[]
+  article: { properties: ArticleProperty[]; book: { bookType: string } }
 ): string | undefined {
-  if (!bodyMarkdown) return undefined;
-  const sent = (bodyMarkdown.match(/^:::input\b/gm) || []).length;
+  // Only workflow books turn :::input blocks into form fields
+  if (!bodyMarkdown || article.book.bookType !== 'workflow') return undefined;
+  const properties = article.properties;
+  // Blocks shown as examples inside code fences are not form fields
+  const sent = countInputBlocks(bodyMarkdown);
   if (sent <= properties.length) return undefined;
   return `${sent} :::input blocks were sent, but only ${properties.length} form fields were saved. Some blocks were dropped, most often because \`uid\` is missing or the closing line is not exactly \`:::\`. Compare \`properties\` with what you sent and fix the article.`;
+}
+
+/**
+ * Keep only `keys` of the tool arguments, without null or undefined values,
+ * so that a stray key or an explicit null never reaches a mutation.
+ */
+function pickArgs<T extends object, K extends keyof T>(
+  args: T,
+  keys: readonly K[]
+): Pick<T, K> {
+  const picked = {} as Pick<T, K>;
+  for (const key of keys) {
+    if (args[key] !== undefined && args[key] !== null) {
+      picked[key] = args[key];
+    }
+  }
+  return picked;
 }
 
 function bookResult(baseUrl: string, book: BookSettings) {
@@ -436,7 +482,7 @@ ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
           uid: article.uid,
           url: `${state.baseUrl}/articles/${article.uid}`,
           properties: article.properties,
-          warning: droppedFieldsWarning(bodyMarkdown, article.properties)
+          warning: droppedFieldsWarning(bodyMarkdown, article)
         });
       }
     },
@@ -512,7 +558,7 @@ ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
           uid: article.uid,
           url: `${state.baseUrl}/articles/${article.uid}`,
           properties: article.properties,
-          warning: droppedFieldsWarning(bodyMarkdown, article.properties)
+          warning: droppedFieldsWarning(bodyMarkdown, article)
         });
       }
     },
@@ -907,10 +953,19 @@ Changing \`pathname\` changes the URLs of the book and its articles; ask the use
       },
       handler: async ({
         bookUid,
-        ...settings
+        ...args
       }: {
         bookUid: string;
       } & Omit<UpdateBookMutationVariables, 'uid'>) => {
+        const settings = pickArgs(args, [
+          'name',
+          'pathname',
+          'description',
+          'finishMessage',
+          'showConfirmation',
+          'hideFolders',
+          'isHidden'
+        ]);
         const data = await runbook.graphql<
           any,
           UpdateBookMutation,
@@ -961,7 +1016,13 @@ In a workflow book, folders group related steps, such as "申請" (application) 
         readOnlyHint: false,
         title: 'Create Folder'
       },
-      handler: async (variables: CreateFolderMutationVariables) => {
+      handler: async (args: CreateFolderMutationVariables) => {
+        const variables = pickArgs(args, [
+          'bookUid',
+          'parentUid',
+          'name',
+          'executionOrder'
+        ]);
         const data = await runbook.graphql<
           any,
           CreateFolderMutation,
@@ -1009,7 +1070,12 @@ The initial article of a workflow book is always first and cannot be moved. To m
         readOnlyHint: false,
         title: 'Order Articles'
       },
-      handler: async (variables: OrderArticlesMutationVariables) => {
+      handler: async (args: OrderArticlesMutationVariables) => {
+        const variables = pickArgs(args, [
+          'folderUid',
+          'sourceUid',
+          'moveBefore'
+        ]);
         const data = await runbook.graphql<
           any,
           OrderArticlesMutation,

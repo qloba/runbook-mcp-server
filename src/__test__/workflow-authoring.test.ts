@@ -193,6 +193,26 @@ describe.each(ERAS)('%s era', (era: Era) => {
     });
   });
 
+  describe('update-book arguments', () => {
+    it('drops nulls and undeclared keys before calling the mutation', async () => {
+      respondToGraphql(runbook, {
+        [updateBookQuery]: {
+          updateBook: { book, success: true, errors: [] }
+        }
+      });
+
+      await callTool(conn.client, 'runbook-update-book', {
+        bookUid: 'bk_1',
+        name: '経費精算',
+        description: null,
+        bookType: 'document'
+      });
+
+      const [variables] = variablesOf(runbook, updateBookQuery);
+      expect(Object.keys(variables).sort()).toEqual(['name', 'uid']);
+    });
+  });
+
   describe('create-folder', () => {
     it('creates the folder and returns it', async () => {
       const folder = { uid: 'fo_1', name: '承認', executionOrder: 'in_order' };
@@ -228,6 +248,11 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       expect(variablesOf(runbook, orderArticlesQuery)).toEqual([
         { folderUid: 'fo_root', sourceUid: 'ar_3', moveBefore: 'ar_2' }
+      ]);
+      expect(Object.keys(variablesOf(runbook, orderArticlesQuery)[0])).toEqual([
+        'folderUid',
+        'sourceUid',
+        'moveBefore'
       ]);
       expect(parseText(result)).toEqual({ success: true });
     });

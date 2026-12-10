@@ -278,6 +278,9 @@ export type CreateArticleMutation = {
       uid: string;
       id: string;
       properties: ArticleProperty[];
+      book: {
+        bookType: string;
+      };
     } | null;
     success: boolean;
     errors: Array<{
@@ -301,6 +304,9 @@ export type UpdateArticleMutation = {
       uid: string;
       id: string;
       properties: ArticleProperty[];
+      book: {
+        bookType: string;
+      };
     } | null;
     success: boolean;
     errors: Array<{

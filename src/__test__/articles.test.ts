@@ -16,6 +16,8 @@ import {
   variablesOf
 } from './helpers';
 
+const workflowBook = { bookType: 'workflow' };
+
 jest.mock('@runbook-docs/client', () => ({
   __esModule: true,
   ...jest.requireActual('@runbook-docs/client'),
@@ -160,7 +162,9 @@ describe.each(ERAS)('%s era', (era: Era) => {
     it('creates the article and returns its UID, URL and fields', async () => {
       respondToGraphql(runbook, {
         [createArticleQuery]: {
-          createArticle: { article: { uid: 'ar_new', properties: [] } }
+          createArticle: {
+            article: { uid: 'ar_new', properties: [], book: workflowBook }
+          }
         }
       });
 
@@ -190,7 +194,9 @@ describe.each(ERAS)('%s era', (era: Era) => {
     it('creates the article in the given folder', async () => {
       respondToGraphql(runbook, {
         [createArticleQuery]: {
-          createArticle: { article: { uid: 'ar_new', properties: [] } }
+          createArticle: {
+            article: { uid: 'ar_new', properties: [], book: workflowBook }
+          }
         }
       });
 
@@ -211,7 +217,9 @@ describe.each(ERAS)('%s era', (era: Era) => {
       ];
       respondToGraphql(runbook, {
         [createArticleQuery]: {
-          createArticle: { article: { uid: 'ar_new', properties } }
+          createArticle: {
+            article: { uid: 'ar_new', properties, book: workflowBook }
+          }
         }
       });
 
@@ -232,7 +240,10 @@ describe.each(ERAS)('%s era', (era: Era) => {
           createArticle: {
             article: {
               uid: 'ar_new',
-              properties: [{ propId: '3:abc', propName: 'A', propType: 'text' }]
+              properties: [
+                { propId: '3:abc', propName: 'A', propType: 'text' }
+              ],
+              book: workflowBook
             }
           }
         }
@@ -248,6 +259,47 @@ describe.each(ERAS)('%s era', (era: Era) => {
       expect(parseText(result).warning).toMatch(
         /^2 :::input blocks were sent, but only 1 form fields were saved/
       );
+    });
+
+    it('does not count :::input lines inside code fences', async () => {
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: {
+            article: { uid: 'ar_new', properties: [], book: workflowBook }
+          }
+        }
+      });
+
+      const result = await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        name: 'New',
+        bodyMarkdown:
+          '````markdown\n:::input text { uid="new1" }\nA\n:::\n```\n:::input text\n````\n\n~~~\n:::input text\n~~~\n'
+      });
+
+      expect(parseText(result).warning).toBeUndefined();
+    });
+
+    it('does not warn in a document book, which has no form fields', async () => {
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: {
+            article: {
+              uid: 'ar_new',
+              properties: [],
+              book: { bookType: 'document' }
+            }
+          }
+        }
+      });
+
+      const result = await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        name: 'New',
+        bodyMarkdown: ':::input text { uid="new1" }\nA\n:::\n'
+      });
+
+      expect(parseText(result).warning).toBeUndefined();
     });
 
     it('returns validation errors as an error', async () => {
@@ -272,7 +324,9 @@ describe.each(ERAS)('%s era', (era: Era) => {
     it('sends articleUid as uid and leaves omitted fields undefined', async () => {
       respondToGraphql(runbook, {
         [updateArticleQuery]: {
-          updateArticle: { article: { uid: 'ar_1', properties: [] } }
+          updateArticle: {
+            article: { uid: 'ar_1', properties: [], book: workflowBook }
+          }
         }
       });
 
