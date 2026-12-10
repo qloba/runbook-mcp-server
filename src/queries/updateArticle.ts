@@ -1,4 +1,6 @@
+import ArticleProperty from './ArticleProperty';
 export default `
+  ${ArticleProperty}
   mutation updateArticle(
     $uid: ID!
     $name: String
@@ -18,6 +20,9 @@ export default `
       article {
         uid
         id
+        properties {
+          ...ArticleProperty
+        }
       }
       success
       errors {

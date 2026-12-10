@@ -15,8 +15,9 @@ export function runbookSkill(withPrefix: (str: string) => string): string {
 |---|---|---|
 | \`bk_\` | book | \`${withPrefix('list-books')}\` |
 | \`ar_\` | article | \`${withPrefix('list-articles')}\`, \`${withPrefix('search-articles')}\`, \`${withPrefix('get-folder')}\` |
+| \`fo_\` | folder | \`${withPrefix('get-folder')}\` |
 | \`ca_\` | category | \`${withPrefix('list-categories')}\` |
-| \`ws_\` | workspace | \`${withPrefix('list-books')}\` (each book's workspace), or a \`/workspaces/<ID>\` URL |
+| \`ws_\` | workspace | \`${withPrefix('list-workspaces')}\`, \`${withPrefix('list-books')}\` (each book's workspace), or a \`/workspaces/<ID>\` URL |
 | \`rs_\` | process (run state) | \`${withPrefix('list-assigned-processes')}\`, \`${withPrefix('get-process')}\` |
 
 Mixing them up returns 403 or 404. Never make up an ID: take it from a tool result or a URL the user gave.
@@ -49,11 +50,16 @@ If it still finds nothing, say what you tried and offer at least one concrete ne
 
 ## Creating and updating articles
 
-- \`${withPrefix('create-article')}\` adds an article to the end of the book's root folder. \`${withPrefix('update-article')}\` changes an existing one by its \`ar_\` ID.
+- \`${withPrefix('create-article')}\` adds an article to the end of a folder of the book (\`folderUid\`, the root folder by default). \`${withPrefix('update-article')}\` changes an existing one by its \`ar_\` ID.
+- To organize a book, \`${withPrefix('create-folder')}\` adds a folder, \`${withPrefix('order-articles')}\` reorders the articles and subfolders of a folder, and \`${withPrefix('move-article')}\` moves an article to another folder.
 - \`bodyMarkdown\` replaces the **whole** body. To change part of an article, start from the Markdown \`${withPrefix('get-article')}\` returns, edit it, and send all of it back. Leave \`bodyMarkdown\` out to change only the name or categories.
 - Headings start at \`##\`; \`#\` is reserved for the article title. Callouts are \`:::callout info\` / \`:::callout warning\` blocks closed by \`:::\`. Mermaid diagrams and GFM tables are supported.
 - Write in the language of the book's existing articles.
 - In a workflow book, read the create-workflow skill first: each article is a step, and form fields need a special syntax.
 
-After writing, give the user the URL returned by the tool.`;
+After writing, give the user the URL returned by the tool.
+
+## Creating books
+
+\`${withPrefix('create-book')}\` creates a book in a workspace, and \`${withPrefix('update-book')}\` changes its settings. Creating a book is visible to the workspace's members: propose the workspace (from \`${withPrefix('list-workspaces')}\` with \`manageable: true\`), the name, the pathname and the book type, and create it only after the user confirms. For a workflow book, follow the create-workflow skill.`;
 }

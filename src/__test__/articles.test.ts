@@ -157,9 +157,11 @@ describe.each(ERAS)('%s era', (era: Era) => {
   });
 
   describe('create-article', () => {
-    it('creates the article and returns its UID and URL', async () => {
+    it('creates the article and returns its UID, URL and fields', async () => {
       respondToGraphql(runbook, {
-        [createArticleQuery]: { createArticle: { article: { uid: 'ar_new' } } }
+        [createArticleQuery]: {
+          createArticle: { article: { uid: 'ar_new', properties: [] } }
+        }
       });
 
       const result = await callTool(conn.client, 'runbook-create-article', {
@@ -172,6 +174,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
       expect(variablesOf(runbook, createArticleQuery)).toEqual([
         {
           bookUid: 'bk_1',
+          folderUid: undefined,
           name: 'New',
           bodyMarkdown: '## body',
           categoryUids: ['ca_1', 'ca_2']
@@ -179,15 +182,98 @@ describe.each(ERAS)('%s era', (era: Era) => {
       ]);
       expect(parseText(result)).toEqual({
         uid: 'ar_new',
-        url: 'https://test.runbook.jp/articles/ar_new'
+        url: 'https://test.runbook.jp/articles/ar_new',
+        properties: []
       });
+    });
+
+    it('creates the article in the given folder', async () => {
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: { article: { uid: 'ar_new', properties: [] } }
+        }
+      });
+
+      await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        folderUid: 'fo_1',
+        name: 'New'
+      });
+
+      expect(variablesOf(runbook, createArticleQuery)[0].folderUid).toBe(
+        'fo_1'
+      );
+    });
+
+    it('returns the saved fields with their real IDs', async () => {
+      const properties = [
+        { propId: '3:abc', propName: '申請者', propType: 'text' }
+      ];
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: { article: { uid: 'ar_new', properties } }
+        }
+      });
+
+      const result = await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        name: 'New',
+        bodyMarkdown: ':::input text { uid="new1" }\n申請者\n:::\n'
+      });
+
+      const json = parseText(result);
+      expect(json.properties).toEqual(properties);
+      expect(json.warning).toBeUndefined();
+    });
+
+    it('warns when fewer fields were saved than :::input blocks were sent', async () => {
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: {
+            article: {
+              uid: 'ar_new',
+              properties: [{ propId: '3:abc', propName: 'A', propType: 'text' }]
+            }
+          }
+        }
+      });
+
+      const result = await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        name: 'New',
+        bodyMarkdown:
+          ':::input text { uid="new1" }\nA\n:::\n\n:::input text\nB\n:::\n'
+      });
+
+      expect(parseText(result).warning).toMatch(
+        /^2 :::input blocks were sent, but only 1 form fields were saved/
+      );
+    });
+
+    it('returns validation errors as an error', async () => {
+      const errors = [{ attribute: 'name', message: "can't be blank" }];
+      respondToGraphql(runbook, {
+        [createArticleQuery]: {
+          createArticle: { article: null, success: false, errors }
+        }
+      });
+
+      const result = await callTool(conn.client, 'runbook-create-article', {
+        bookUid: 'bk_1',
+        name: ''
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(`Error: ${JSON.stringify(errors)}`);
     });
   });
 
   describe('update-article', () => {
     it('sends articleUid as uid and leaves omitted fields undefined', async () => {
       respondToGraphql(runbook, {
-        [updateArticleQuery]: { updateArticle: { article: { uid: 'ar_1' } } }
+        [updateArticleQuery]: {
+          updateArticle: { article: { uid: 'ar_1', properties: [] } }
+        }
       });
 
       const result = await callTool(conn.client, 'runbook-update-article', {
@@ -205,7 +291,8 @@ describe.each(ERAS)('%s era', (era: Era) => {
       ]);
       expect(parseText(result)).toEqual({
         uid: 'ar_1',
-        url: 'https://test.runbook.jp/articles/ar_1'
+        url: 'https://test.runbook.jp/articles/ar_1',
+        properties: []
       });
     });
   });
