@@ -10,7 +10,6 @@
   "scripts": {
     "build": "tsc && chmod +x dist/*.js",
     "prepare": "pnpm build",
-    "prepublishOnly": "pnpm build",
     "watch": "tsc --watch",
     "unit": "jest",
     "lint": "eslint 'src/**/*.ts' --max-warnings 0",
