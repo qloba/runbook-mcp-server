@@ -87,9 +87,9 @@ Tests connect a real MCP `Client` to `buildServer()` through `src/__test__/helpe
 
 `pnpm smoke` (after `pnpm build`) runs `scripts/smoke.mjs`, which spawns `dist/index.js` through the MCP Inspector CLI in both eras without reaching the Runbook API.
 
-## Commit Messages
+## Commit Messages and Pull Requests
 
-Write commit messages in English, even when the conversation, the issue or the PR is in Japanese. Keep the issue reference in the subject, such as `Validate tool arguments against inputSchema #34`.
+Write commit messages and pull request titles in English, even when the conversation or the issue is in Japanese. Keep the issue reference in a commit subject, such as `Validate tool arguments against inputSchema #34`.
 
 ## Release Process
 
