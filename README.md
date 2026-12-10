@@ -7,11 +7,11 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
 ### Tools
 
 - **`get-article`**
-  - Retrieve the article by its ID from the database.
+  - Retrieve a Runbook article, including its full Markdown body, by its ID or URL.
   - Required inputs:
     - `articleUid` (string): ID of the article to retrieve. It always starts with `ar_`.
 - **`list-articles`**
-  - List top 100 articles in a specified book with ID. The result does not include full article bodies as they are truncated to 200 characters. You will need to retrieve the full content by calling `get-article`.
+  - List the top 100 articles in a Runbook book, specified by its ID. The result does not include full article bodies as they are truncated to 200 characters. You will need to retrieve the full content by calling `get-article`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
   - Optional inputs:
@@ -19,7 +19,7 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `categoryUid` (string): ID of the category. It always starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
     - `orderBy` (string): Sort field (updatedAt, createdAt, 'name', or 'popularity').
 - **`create-article`**
-  - Create a new article in a specified book with ID. The article body is in Markdown format. The article will be created in the root folder of the book. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
+  - Create a new article in a Runbook book, specified by its ID. The article body is in Markdown format. The article will be created in the root folder of the book. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
     - `name` (string): Name of the article to create.
@@ -27,23 +27,29 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `bodyMarkdown` (string): Body of the article in Markdown format. If not provided, an empty article will be created.
     - `categoryUids` (array): IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
 - **`update-article`**
-  - Update an existing article by its ID. The article body is in Markdown format. You can specify categories for the article by their IDs, which always start with 'ca_'.
+  - Update an existing Runbook article by its ID. The article body is in Markdown format. You can specify categories for the article by their IDs, which always start with 'ca_'.
   - Required inputs:
     - `articleUid` (string): ID of the article to update. It always starts with `ar_`. You can retrieve a list of articles with \`list-articles\`.
   - Optional inputs:
     - `name` (string): Name of the article to update.
     - `bodyMarkdown` (string): Body of the article in Markdown format. If not provided, the body will not be updated.
     - `categoryUids` (array): IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
+- **`get-guide`**
+  - Get one of the guides that the server also publishes as skills (see "Skills"), for clients that do not support skills over MCP. The server instructions and the `create-article` / `update-article` descriptions point the AI to the `create-workflow` guide before it writes articles in a workflow book.
+  - Required inputs:
+    - `name` (string): `runbook`, `run-workflow` or `create-workflow`.
+  - Optional inputs:
+    - `file` (string): A file of the guide, relative to it, such as `references/input-fields.md`. Default: `SKILL.md`.
 - **`list-books`**
-  - List top 100 books in the organization.
+  - List the top 100 books (manuals and workflows) in the Runbook organization.
   - Optional inputs:
     - `bookName` (string): If provided, the result will be filtered by book name.
 - **`list-categories`**
-  - List top 100 categories in a specified book with ID.
+  - List the top 100 categories in a Runbook book, specified by its ID.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
 - **`get-folder`**
-  - Retrieve a folder in a book with its ancestors and children (subfolders and articles). If `folderUid` is not provided, the root folder of the book will be retrieved. The articles in the result include only a name and UID. To get the full article body, call \`get-article\`.
+  - Retrieve a folder in a Runbook book with its ancestors and children (subfolders and articles). If `folderUid` is not provided, the root folder of the book will be retrieved. The articles in the result include only a name and UID. To get the full article body, call \`get-article\`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
   - Optional inputs:
@@ -58,22 +64,33 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `offset` (number): Offset of the search result.
     - `orderBy` (string): Sort field (updatedAt, createdAt, or 'score'). Default: score.
 - **`list-assigned-processes`**
-  - Get a list of in-progress processes (workflow run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
+  - Get a list of in-progress Runbook workflow processes (run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
   - No inputs.
 - **`get-process`**
-  - Get current process information by book UID.
+  - Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before `run-process`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. The book type must be 'workflow'.
   - Optional inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, the first run state will be used.
 - **`run-process`**
-  - This tool is used to start a new process or continue an existing one. If the run state UID is not provided, a new process will be created.
+  - Start a new Runbook workflow process or continue an existing one, submitting the values of the current step. If the run state UID is not provided, a new process will be created.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. The book type must be 'workflow'.
     - `articleUid` (string): ID of the article. It always starts with 'ar_'. The article UID is included in the return value of \`get-process\` and \`run-process\`.
   - Optional inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, a new process will be created.
     - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body. Only input elements with type="checkbox" can use string[] type.
+
+### Skills
+
+The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (`io.modelcontextprotocol/skills`). Clients that support it, such as Claude Code, load them when they are relevant. Other clients can read the same text with the `get-guide` tool.
+
+- **`runbook`** (`skill://runbook/SKILL.md`)
+  - Finding books, searching and reading articles (including what to do when a search finds nothing), and creating and updating articles.
+- **`run-workflow`** (`skill://run-workflow/SKILL.md`)
+  - Starting and continuing a workflow process: finding the user's pending processes, reading the current step with `get-process`, filling in `propertyValues`, uploading files, and following `run-process` to the next step.
+- **`create-workflow`** (`skill://create-workflow/SKILL.md`)
+  - Writing the steps of a workflow book: what an article is in a workflow, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, and which settings (folders, conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
 
 ## Requirements
 

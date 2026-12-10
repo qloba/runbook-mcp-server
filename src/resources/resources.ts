@@ -1,8 +1,7 @@
 import {
-  ProtocolError,
-  ProtocolErrorCode,
-  Resource,
-  ResourceNotFoundError
+  McpServer,
+  ResourceNotFoundError,
+  ResourceTemplate
 } from '@modelcontextprotocol/server';
 import Runbook from '@runbook-docs/client';
 import { GetBooksQuery } from '@runbook-docs/client/dist/queries/types';
@@ -12,104 +11,95 @@ import getBookQuery from '../queries/getBook';
 import { McpState } from '../state';
 
 const RESOURCE_PREFIX = 'runbook://';
-const BOOK_REGEX = /^runbook:\/\/books\/(.+)$/;
-const ARTICLE_REGEX = /^runbook:\/\/articles\/(.+)$/;
+const MIME_TYPE = 'application/json';
 
-export const resourceHandlers = function (state: McpState) {
+function variable(value: string | string[]): string {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** Register the runbook://books/* and runbook://articles/* resources. */
+export function registerResources(mcp: McpServer, state: McpState) {
   const runbook = new Runbook({
     baseUrl: state.baseUrl,
     apiToken: state.accessToken
   });
-  return {
-    listResourceTemplates: () => ({
-      resourceTemplates: [
-        {
-          uriTemplate: `${RESOURCE_PREFIX}articles/{articleUid}`,
-          name: 'Article',
-          description: 'Retrieve an article by its UID',
-          mimeType: 'application/json'
-        }
-      ]
-    }),
 
-    listResources: async (): Promise<Resource[]> => {
-      const data: GetBooksQuery = await runbook.query('getBooks', {
-        first: 100
+  // Books are listed in resources/list; articles are only reachable through
+  // their template.
+  mcp.registerResource(
+    'Book',
+    new ResourceTemplate(`${RESOURCE_PREFIX}books/{bookUid}`, {
+      list: async () => {
+        const data: GetBooksQuery = await runbook.query('getBooks', {
+          first: 100
+        });
+        return {
+          resources: data.organization.books.nodes.map((book) => ({
+            uri: `${RESOURCE_PREFIX}books/${book.uid}`,
+            name: book.name,
+            description: book.description || `Book: ${book.name}`,
+            mimeType: MIME_TYPE
+          }))
+        };
+      }
+    }),
+    { description: 'Retrieve a book by its UID', mimeType: MIME_TYPE },
+    async (uri, variables) => {
+      const bookUid = variable(variables.bookUid);
+      const data: GetBookQuery = await runbook.graphql<
+        any,
+        GetBookQuery,
+        { bookUid: string }
+      >({
+        query: getBookQuery,
+        variables: { bookUid }
       });
 
-      const books = data.organization.books.nodes;
-
-      return books.map((book) => ({
-        uri: `${RESOURCE_PREFIX}books/${book.uid}`,
-        name: book.name,
-        description: book.description || `Book: ${book.name}`,
-        mimeType: 'application/json'
-      }));
-    },
-
-    readResource: async (uri: string) => {
-      const bookMatch = uri.match(BOOK_REGEX);
-      const articleMatch = uri.match(ARTICLE_REGEX);
-
-      if (bookMatch) {
-        const bookUid = bookMatch[1];
-        const data: GetBookQuery = await runbook.graphql<
-          any,
-          GetBookQuery,
-          { bookUid: string }
-        >({
-          query: getBookQuery,
-          variables: {
-            bookUid
-          }
-        });
-
-        const book = data.node;
-        if (!book) {
-          throw new ResourceNotFoundError(uri, `Book not found: ${bookUid}`);
-        }
-
-        return JSON.stringify(
-          {
-            application: 'Runbook',
-            type: 'Book',
-            ...book,
-            url: `${state.baseUrl}/books/${bookUid}`
-          },
-          null,
-          2
-        );
+      const book = data.node;
+      if (!book) {
+        throw new ResourceNotFoundError(uri.href, `Book not found: ${bookUid}`);
       }
 
-      if (articleMatch) {
-        const articleUid = articleMatch[1];
-        const data: GetArticleQuery = await runbook.graphql<
-          any,
-          GetArticleQuery,
-          { articleUid: string }
-        >({
-          query: getArticleQuery,
-          variables: {
-            articleUid
-          }
-        });
-
-        return JSON.stringify(
-          {
-            application: 'Runbook',
-            type: 'Article',
-            ...data.node,
-            url: `${state.baseUrl}/articles/${articleUid}`
-          },
-          null,
-          2
-        );
-      }
-
-      throw new ProtocolError(
-        ProtocolErrorCode.InvalidParams,
-        `Invalid URI: ${uri}`
-      );
+      return json(uri.href, {
+        application: 'Runbook',
+        type: 'Book',
+        ...book,
+        url: `${state.baseUrl}/books/${bookUid}`
+      });
     }
+  );
+
+  mcp.registerResource(
+    'Article',
+    new ResourceTemplate(`${RESOURCE_PREFIX}articles/{articleUid}`, {
+      list: undefined
+    }),
+    { description: 'Retrieve an article by its UID', mimeType: MIME_TYPE },
+    async (uri, variables) => {
+      const articleUid = variable(variables.articleUid);
+      const data: GetArticleQuery = await runbook.graphql<
+        any,
+        GetArticleQuery,
+        { articleUid: string }
+      >({
+        query: getArticleQuery,
+        variables: { articleUid }
+      });
+
+      return json(uri.href, {
+        application: 'Runbook',
+        type: 'Article',
+        ...data.node,
+        url: `${state.baseUrl}/articles/${articleUid}`
+      });
+    }
+  );
+}
+
+function json(uri: string, value: unknown) {
+  return {
+    contents: [
+      { uri, text: JSON.stringify(value, null, 2), mimeType: MIME_TYPE }
+    ]
   };
-};
+}
