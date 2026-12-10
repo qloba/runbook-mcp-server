@@ -22,6 +22,7 @@ const EXPECTED_TOOLS = [
   'list-articles',
   'create-article',
   'update-article',
+  'get-guide',
   'list-books',
   'list-categories',
   'get-folder',
@@ -203,14 +204,40 @@ function checksFor(era) {
       }
     ],
     [
-      'prompts/list: exposes runbook-init',
+      'resources/read: serves the create-workflow skill with prefixed tool names',
       async () => {
-        const res = await run(['--method', 'prompts/list']);
+        const res = await run([
+          '--method',
+          'resources/read',
+          '--uri',
+          'skill://create-workflow/SKILL.md'
+        ]);
         assertOk(res);
-        const names = res.json.result.prompts.map(
-          (/** @type {any} */ p) => p.name
+        const text = res.json.result.contents[0].text;
+        assert(
+          text.startsWith('---\nname: create-workflow\n'),
+          `SKILL.md starts with ${JSON.stringify(text.slice(0, 40))}`
         );
-        assert(names.includes('runbook-init'), `prompts: ${names.join(', ')}`);
+        assert(
+          text.includes('`runbook-create-article`'),
+          'SKILL.md lacks prefixed tool names'
+        );
+      }
+    ],
+    [
+      'initialize: declares the skills extension and no prompts',
+      async () => {
+        const res = await run(['--method', 'initialize']);
+        assertOk(res);
+        const { capabilities } = res.json.result;
+        assert(
+          capabilities.extensions?.['io.modelcontextprotocol/skills'],
+          `capabilities: ${JSON.stringify(capabilities)}`
+        );
+        assert(
+          !capabilities.prompts,
+          `capabilities: ${JSON.stringify(capabilities)}`
+        );
       }
     ],
     [
