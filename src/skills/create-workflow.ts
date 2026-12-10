@@ -1,7 +1,7 @@
 // The create-workflow skill: how to write the steps of a workflow book and
 // their :::input form fields. Served as an MCP skill and by the get-guide tool.
 
-export const createWorkflowDescription = `Build or edit a Runbook workflow book (bookType workflow), meaning the steps of a business process and the input forms on each step. Use this whenever the user wants to create, design, change or add steps or form fields to a Runbook workflow, such as an application, request, approval flow or checklist (ワークフロー作成, 申請フォーム, 承認フロー), and before creating or updating any article in a workflow book.`;
+export const createWorkflowDescription = `Build or edit a Runbook workflow book (bookType workflow), meaning the steps of a business process and the input forms on each step. Use this whenever the user wants to create, design, change or add steps or form fields to a Runbook workflow, such as an application, request, approval flow or checklist (ワークフロー作成, 申請フォーム, 承認フロー), and before creating a workflow book or creating or updating any article in one.`;
 
 export function createWorkflowSkill(
   withPrefix: (str: string) => string
@@ -14,7 +14,7 @@ Talk to the user in their language. Write article names, field names and help te
 
 - A **workflow book** (\`bookType: workflow\`) is the template of one business process, such as an expense claim, an onboarding checklist or an incident report. A document book (\`bookType: document\`) is a plain manual; the form syntax below only means something in a workflow book.
 - Each **article** in a workflow book is **one step** (one screen) of the process. A person running the process reads the step's text, fills in its form and proceeds to the next step. A step can be pure instructions with no fields, a form, or both.
-- The **order of the steps** is the order of the articles in the book's folder tree, from top to bottom, with folders' contents in place. Folders group related steps. \`${withPrefix('create-article')}\` always adds the article to the end of the root folder, so create the steps in the order they should run.
+- The **order of the steps** is the order of the articles in the book's folder tree, from top to bottom, with folders' contents in place. Folders group related steps, such as "申請" and "承認". \`${withPrefix('create-article')}\` adds the article to the end of the folder given by \`folderUid\` (the root folder if omitted), so creating the steps in the order they run needs no reordering. To change the order afterwards, use \`${withPrefix('order-articles')}\` within a folder and \`${withPrefix('move-article')}\` between folders.
 - Every workflow book starts with one **initial article** (named "始めましょう" / "Let's get started", slug \`home\`). It is always the first step and cannot be deleted or moved. Use it as the first step by rewriting it with \`${withPrefix('update-article')}\` (typically an overview of the process, plus the first form) instead of leaving it empty and adding another first step.
 - Each time someone runs the workflow, Runbook creates a **process** (a run state, \`rs_…\`) that stores the values entered on every step. These values are what the conditions, notifications and integrations configured by a human work with.
 
@@ -23,28 +23,39 @@ Talk to the user in their language. Write article names, field names and help te
 **You (the AI) do:**
 
 - Design the steps of the process with the user.
+- Create the workflow book when it does not exist yet, **after the user confirms it** (see "The book"), and set its name, description, completion message and confirmation screen.
+- Create folders and put the steps in order.
 - Write each step as an article: the instructions, and the form fields as \`:::input\` blocks.
 - Revise existing steps when asked.
 
 **A human does, in the Runbook web UI. Do not try to do these, and do not look for tools that do them:**
 
-- Creating the workflow book itself and changing its settings.
-- Creating folders and reordering steps.
 - **Conditional branching**: showing or hiding steps and folders depending on the values entered.
 - **Assignees** of each step (who must work on it).
 - **Workflow actions**: email notifications, webhooks and other integrations, and when they are triggered.
 
-If the book does not exist yet, ask the user to create a workflow book and tell you its name or URL, then find its \`bookUid\` (\`bk_…\`) with \`${withPrefix('list-books')}\` and check that its \`bookType\` is \`workflow\`.
-
 Design with these settings in mind even though you do not make them. When a step only applies in some cases, or needs a specific assignee or a notification, write the step anyway and note what the human has to configure (see "Hand-off").
+
+## The book
+
+If the user names an existing book or gives its URL, find its \`bookUid\` (\`bk_…\`) with \`${withPrefix('list-books')}\` and check that its \`bookType\` is \`workflow\`.
+
+If there is no book for the workflow yet, propose creating one:
+
+1. Call \`${withPrefix('list-workspaces')}\` with \`manageable: true\` to find the workspaces where the user can create books. If there are several, ask which one; if there are none, ask the user to have a workspace manager create the book (or give them the permission), and stop here.
+2. Propose the **workspace**, the **name**, the **pathname** (the URL path, \`/procs/<pathname>\`: 3 to 32 letters, digits, \`-\`, \`_\`, \`.\`, unique in the organization; or leave it to Runbook to generate) and optionally a **description** and a **completion message** (\`finishMessage\`, shown when a process is completed).
+3. **Wait for the user's confirmation.** A new book is visible to the workspace's members, and its type cannot be changed later. Never create a book without it.
+4. Call \`${withPrefix('create-book')}\` with \`bookType: "workflow"\`. If it fails for lack of permission, tell the user and ask them to have someone with the permission create it.
+
+The new book has one initial article (its first step) in its root folder. Its other settings can be changed later with \`${withPrefix('update-book')}\`: \`showConfirmation\` shows a screen with the values entered before a process is completed, which suits applications that are reviewed before submission.
 
 ## Procedure
 
 1. **Understand the process.** Ask the user what the process is for, who takes part, what information is collected at each stage and which cases branch. Ask only what you cannot reasonably infer.
-2. **Inspect the book.** Call \`${withPrefix('get-folder')}\` with the \`bookUid\` to see the existing steps and folders, and \`${withPrefix('get-article')}\` for every step you are going to change, including the initial article.
-3. **Propose the step list** before writing: for each step, its name, its purpose, its fields (name, type, required, choices) and who works on it. Let the user confirm or adjust it. A good split is one step per person or phase, for example "申請" (the requester fills in the claim), "上長承認" (the manager reviews it) and "経理処理" (accounting pays it).
-4. **Write the steps** in order: \`${withPrefix('update-article')}\` for the initial article, then \`${withPrefix('create-article')}\` for each following step.
-5. **Verify** each step with \`${withPrefix('get-article')}\` (see "Verification").
+2. **Find or create the book** (see "The book"). For an existing book, call \`${withPrefix('get-folder')}\` with the \`bookUid\` to see the existing steps and folders, \`${withPrefix('get-article')}\` for every step you are going to change, including the initial article, and \`${withPrefix('list-workflow-properties')}\` to see the fields already collected.
+3. **Propose the step list** before writing: for each step, its name, its purpose, its fields (name, type, required, choices), who works on it, and the folder it goes in if the process has phases. Let the user confirm or adjust it. A good split is one step per person or phase, for example "申請" (the requester fills in the claim), "上長承認" (the manager reviews it) and "経理処理" (accounting pays it).
+4. **Write the steps and create the folders in the order they run**, from top to bottom: \`${withPrefix('update-article')}\` for the initial article, then, for each following step or folder, \`${withPrefix('create-article')}\` (with the \`folderUid\` of its folder, if any) or \`${withPrefix('create-folder')}\`. Both add to the end of their folder, so a step of the root folder created after a folder ends up below that folder: create it before the folder, or move it with \`${withPrefix('order-articles')}\`. Keep the initial article in the root folder: it is always the first step.
+5. **Verify** the steps (see "Verification").
 6. **Hand off** the remaining settings to the user.
 
 Do not call \`${withPrefix('run-process')}\` to test the workflow: it creates a real process, and can notify the assignees and run the configured actions. \`${withPrefix('get-process')}\` is read-only and safe to use.
@@ -92,21 +103,26 @@ Leave a blank line before and after each block. Blocks must sit at the **top lev
 
 ## Verification
 
-After creating or updating a step, call \`${withPrefix('get-article')}\` and check that:
+\`${withPrefix('create-article')}\` and \`${withPrefix('update-article')}\` return the fields saved from your \`:::input\` blocks as \`properties\`, and a \`warning\` when fewer fields were saved than blocks were sent. After each step, check in that result that:
 
 - every field you wrote is there. A missing field means its block was malformed, most often a missing \`uid\` or a closing line that is not exactly \`:::\`;
-- the placeholders were replaced by real IDs (\`uid="<number>:<id>"\`);
+- each field has a real ID (\`propId\`) instead of your placeholder;
 - the types, \`required\` flags, defaults and choices are what you intended.
 
-Fix any problem with \`${withPrefix('update-article')}\`, keeping the IDs that were assigned.
+Fix any problem with \`${withPrefix('update-article')}\`, starting from the Markdown \`${withPrefix('get-article')}\` returns so that the IDs already assigned are kept.
+
+When all the steps are written:
+
+- call \`${withPrefix('get-folder')}\` (and again with the \`folderUid\` of each folder) to check that the steps are in the intended order, and fix it with \`${withPrefix('order-articles')}\` / \`${withPrefix('move-article')}\`;
+- call \`${withPrefix('list-workflow-properties')}\` to check the fields of the whole workflow: \`duplicatedNames\` must be empty, since the human picks fields by name, and no step should ask again for what an earlier step collected.
 
 ## Hand-off
 
 When the steps are written, give the user:
 
 1. The steps in order, with a link to each article.
-2. What to set up in the Runbook web UI, naming steps and fields:
-   - folders and reordering, if the steps should be grouped or moved;
+2. The book settings you made, if you created or changed the book, with a link to its settings page (\`settingsUrl\`).
+3. What to set up in the Runbook web UI, naming steps and fields as \`${withPrefix('list-workflow-properties')}\` lists them:
    - conditional branching, for example "show the step '部長承認' only when '金額（円）' is 100000 or more";
    - the assignees of each step;
    - workflow actions, for example "email the requester when '承認結果' is '差し戻し'".`;
