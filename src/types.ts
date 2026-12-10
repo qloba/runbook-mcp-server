@@ -256,12 +256,32 @@ export type GetAssignedRunStatesQuery = {
   };
 };
 
+export type MutationErrors = Array<{
+  attribute: string;
+  message: string;
+}>;
+
+export type ArticleProperty = {
+  propId: string;
+  propName: string;
+  propType: string;
+  required: boolean;
+  readOnly: boolean;
+  defaultSource: string | null;
+  defaultValue: string | null;
+  options: string[] | null;
+};
+
 export type CreateArticleMutation = {
   createArticle: {
     article: {
       uid: string;
       id: string;
-    };
+      properties: ArticleProperty[];
+      book: {
+        bookType: string;
+      };
+    } | null;
     success: boolean;
     errors: Array<{
       attribute: string;
@@ -272,6 +292,7 @@ export type CreateArticleMutation = {
 
 export type CreateArticleMutationVariables = {
   bookUid: string;
+  folderUid?: string | null;
   name: string;
   bodyMarkdown?: string | null;
   categoryUids?: Array<string> | null;
@@ -282,7 +303,11 @@ export type UpdateArticleMutation = {
     article: {
       uid: string;
       id: string;
-    };
+      properties: ArticleProperty[];
+      book: {
+        bookType: string;
+      };
+    } | null;
     success: boolean;
     errors: Array<{
       attribute: string;
@@ -296,4 +321,140 @@ export type UpdateArticleMutationVariables = {
   name?: string | null;
   bodyMarkdown?: string | null;
   categoryUids?: Array<string> | null;
+};
+
+export type Workspace = {
+  uid: string;
+  name: string;
+  description: string | null;
+  canManage: boolean;
+};
+
+export type GetWorkspacesQuery = {
+  organization: {
+    workspaces: {
+      nodes: Workspace[];
+    };
+  };
+};
+
+export type BookSettings = {
+  uid: string;
+  name: string;
+  pathname: string;
+  description: string | null;
+  bookType: string;
+  finishMessage: string | null;
+  showConfirmation: boolean;
+  hideFolders: boolean;
+  isHidden: boolean;
+  rootFolder: {
+    uid: string;
+  };
+  initialArticle: {
+    uid: string;
+    name: string;
+  };
+  workspace: {
+    uid: string;
+    name: string;
+  };
+};
+
+export type CreateBookMutation = {
+  createBook: {
+    book: BookSettings | null;
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type CreateBookMutationVariables = {
+  workspaceUid: string;
+  name: string;
+  pathname: string;
+  bookType: string;
+  description?: string;
+  finishMessage?: string;
+};
+
+export type UpdateBookMutation = {
+  updateBook: {
+    book: BookSettings | null;
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type UpdateBookMutationVariables = {
+  uid: string;
+  name?: string;
+  pathname?: string;
+  description?: string;
+  finishMessage?: string;
+  showConfirmation?: boolean;
+  hideFolders?: boolean;
+  isHidden?: boolean;
+};
+
+export type CreateFolderMutation = {
+  createFolder: {
+    folder: {
+      uid: string;
+      name: string;
+      executionOrder: string;
+    } | null;
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type CreateFolderMutationVariables = {
+  bookUid: string;
+  parentUid?: string;
+  name: string;
+  executionOrder?: string;
+};
+
+export type OrderArticlesMutation = {
+  orderArticles: {
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type OrderArticlesMutationVariables = {
+  folderUid: string;
+  sourceUid: string;
+  moveBefore?: string;
+};
+
+export type MoveArticleMutation = {
+  moveArticle: {
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type MoveArticleMutationVariables = {
+  uid: string;
+  bookUid: string;
+  folderUid: string;
+};
+
+export type BookProperty = ArticleProperty & {
+  article: {
+    uid: string;
+    name: string;
+  };
+};
+
+export type GetBookPropertiesQuery = {
+  node: {
+    __typename: 'Book';
+    uid: string;
+    name: string;
+    bookType: string;
+    properties: BookProperty[];
+  } | null;
 };

@@ -33,10 +33,11 @@ npm start
 The codebase follows a modular MCP server architecture:
 
 ### Core Structure
-- **src/server.ts**: MCP server setup using `Server` from `@modelcontextprotocol/server` (SDK v2)
+- **src/server.ts**: MCP server setup using `McpServer` from `@modelcontextprotocol/server` (SDK v2). Resources and skills go through `McpServer`; tools are served by low-level handlers on `mcp.server`
 - **src/index.ts**: stdio entry point. `serveStdio(() => buildServer(...))` serves both protocol eras: 2026-07-28 (`server/discover`) and 2025-era clients (`initialize`)
 - **src/tools/tools.ts**: All tool implementations (search, get, list, process operations)
-- **src/resources/resources.ts**: Resource handlers for `runbook://books/*` and `runbook://articles/*` URIs
+- **src/resources/resources.ts**: `runbook://books/{bookUid}` and `runbook://articles/{articleUid}` resource templates, registered with `McpServer.registerResource`
+- **src/skills/**: The skills the server publishes (`runbook`, `run-workflow`, `create-workflow`) through the MCP Skills extension (`@modelcontextprotocol/server/ext/skills`), served as `skill://<name>/SKILL.md`. The same text is returned by the `get-guide` tool for clients without skills support. Bodies are built from `withPrefix` so tool names follow the prefix
 - **src/queries/**: GraphQL query definitions for Runbook API integration
 - **src/types.ts**: TypeScript type definitions for all GraphQL operations
 
@@ -60,7 +61,11 @@ When adding new tools:
 
 ## Working with Resources
 
-Resources use URI patterns like `runbook://books/{bookUid}` and `runbook://articles/{articleUid}`. The `readResource` handler matches URIs with regex patterns and calls appropriate GraphQL operations.
+Resources use URI templates `runbook://books/{bookUid}` and `runbook://articles/{articleUid}`, registered with `McpServer.registerResource`. The skills extension adds the `skill://{+path}` template; `resources/list` returns the books and the skills' `SKILL.md` files.
+
+## Working with Skills
+
+To add or change a skill, edit `src/skills/`: each skill has a description (its frontmatter `description`, which decides when a client loads it) and a body, plus optional supporting files under `references/`. Register new skills in the `SKILLS` table in `src/skills/index.ts`. Rules that every client must follow, with or without skills support, belong in tool descriptions or the server instructions instead.
 
 ## GraphQL Operations
 

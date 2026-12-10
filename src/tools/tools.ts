@@ -18,6 +18,13 @@ import getFolderQuery from '../queries/getFolder';
 import updateRunStateQuery from '../queries/updateRunState';
 import finishProcessQuery from '../queries/finishProcess';
 import getAssignedRunStatesQuery from '../queries/getAssignedRunStates';
+import getWorkspacesQuery from '../queries/getWorkspaces';
+import createBookQuery from '../queries/createBook';
+import updateBookQuery from '../queries/updateBook';
+import createFolderQuery from '../queries/createFolder';
+import orderArticlesQuery from '../queries/orderArticles';
+import moveArticleQuery from '../queries/moveArticle';
+import getBookPropertiesQuery from '../queries/getBookProperties';
 import {
   Book,
   RunState,
@@ -39,9 +46,25 @@ import {
   UpdateArticleMutation,
   UpdateArticleMutationVariables,
   CreateArticleMutation,
-  CreateArticleMutationVariables
+  CreateArticleMutationVariables,
+  ArticleProperty,
+  MutationErrors,
+  GetWorkspacesQuery,
+  BookSettings,
+  CreateBookMutation,
+  CreateBookMutationVariables,
+  UpdateBookMutation,
+  UpdateBookMutationVariables,
+  CreateFolderMutation,
+  CreateFolderMutationVariables,
+  OrderArticlesMutation,
+  OrderArticlesMutationVariables,
+  MoveArticleMutation,
+  MoveArticleMutationVariables,
+  GetBookPropertiesQuery
 } from '../types';
 import { McpState } from '../state';
+import { SKILL_NAMES, skillFilePaths, skillFiles } from '../skills';
 import {
   CallToolResult,
   Tool,
@@ -69,6 +92,101 @@ Markdown format supports:
 - Callouts: :::callout info\\ntext\\n::: or :::callout warning\\ntext\\n:::
 - Diagrams: \`\`\`mermaid\\ngraph TD;\\n\`\`\``;
 }
+
+function getWorkflowGuideNotice(withPrefix: (str: string) => string) {
+  return `If the book is a workflow book (\`bookType: workflow\`), read the create-workflow skill first (or call \`${withPrefix('get-guide')}\` with \`name: "create-workflow"\`): each article is a step of the process, and form fields need the \`:::input\` syntax it describes.`;
+}
+
+function jsonResult(value: unknown): CallToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(value, null, 2) }]
+  };
+}
+
+function mutationErrorResult(
+  errors: MutationErrors | undefined
+): CallToolResult {
+  return {
+    content: [
+      {
+        type: 'text',
+        text: `Error: ${JSON.stringify(errors ?? [])}`
+      }
+    ],
+    isError: true
+  };
+}
+
+/** Count the `:::input` lines of `markdown` that are outside code fences. */
+function countInputBlocks(markdown: string): number {
+  let fence: string | null = null;
+  let count = 0;
+  for (const line of markdown.split('\n')) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      // A closing fence uses the same character, at least as many times,
+      // and nothing else on the line
+      if (
+        marker &&
+        marker[0] === fence[0] &&
+        marker.length >= fence.length &&
+        /^ {0,3}(`+|~+)[ \t]*$/.test(line)
+      ) {
+        fence = null;
+      }
+    } else if (marker) {
+      fence = marker;
+    } else if (/^:::input\b/.test(line)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Warn when fewer form fields were saved than `:::input` blocks were sent:
+ * a block without `uid` or with a malformed closing line is dropped silently.
+ */
+function droppedFieldsWarning(
+  bodyMarkdown: string | undefined,
+  article: { properties: ArticleProperty[]; book: { bookType: string } }
+): string | undefined {
+  // Only workflow books turn :::input blocks into form fields
+  if (!bodyMarkdown || article.book.bookType !== 'workflow') return undefined;
+  const properties = article.properties;
+  // Blocks shown as examples inside code fences are not form fields
+  const sent = countInputBlocks(bodyMarkdown);
+  if (sent <= properties.length) return undefined;
+  return `${sent} :::input blocks were sent, but only ${properties.length} form fields were saved. Some blocks were dropped, most often because \`uid\` is missing or the closing line is not exactly \`:::\`. Compare \`properties\` with what you sent and fix the article.`;
+}
+
+/**
+ * Keep only `keys` of the tool arguments, without null or undefined values,
+ * so that a stray key or an explicit null never reaches a mutation.
+ */
+function pickArgs<T extends object, K extends keyof T>(
+  args: T,
+  keys: readonly K[]
+): Pick<T, K> {
+  const picked = {} as Pick<T, K>;
+  for (const key of keys) {
+    if (args[key] !== undefined && args[key] !== null) {
+      picked[key] = args[key];
+    }
+  }
+  return picked;
+}
+
+function bookResult(baseUrl: string, book: BookSettings) {
+  return {
+    ...book,
+    url: `${baseUrl}/books/${book.uid}`,
+    settingsUrl: `${baseUrl}/books/${book.uid}/settings`
+  };
+}
+
+const PERMISSION_NOTICE =
+  'If it fails for lack of permission, do not look for a way around it: tell the user and ask someone with the permission to do it in the Runbook web UI.';
 
 export const toolHandlers = function (
   state: McpState
@@ -143,7 +261,8 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('get-article')]: {
-      description: 'Retrieve the article by its ID or URL from the database.',
+      description:
+        'Retrieve a Runbook article, including its full Markdown body, by its ID or URL.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -163,7 +282,7 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
         title: 'Get Article'
       },
       handler: async ({ articleUid }: { articleUid: string }) => {
-        let article: GetArticleQuery['node'] | null = null;
+        let article: GetArticleQuery['node'] | null;
 
         // Check if the input is a URL or an article UID
         const isUrl = articleUid.startsWith('https://');
@@ -232,7 +351,7 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('list-articles')]: {
-      description: `List top 100 articles in a specified book with ID.
+      description: `List the top 100 articles in a Runbook book, specified by its ID.
 The result does not include full article bodies as they are truncated to 200 characters.
 You will need to retrieve the full content by calling \`${withPrefix('get-article')}\`.`,
       inputSchema: {
@@ -286,16 +405,22 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('create-article')]: {
-      description: `Create a new article in a specified book with ID.
-The article body is in Markdown format. The article will be created in the root folder of the book.
+      description: `Create a new article in a Runbook book, specified by its ID.
+The article body is in Markdown format. The article is added to the end of the folder given by \`folderUid\`, or of the book's root folder if it is omitted. To place it elsewhere afterwards, use \`${withPrefix('order-articles')}\`.
+The result includes the form fields (\`properties\`) saved from \`:::input\` blocks, with their real IDs.
 You can specify categories for the article by their IDs, which always start with 'ca_'
-You can retrieve a list of books with \`${withPrefix('list-books')}\` and categories with \`${withPrefix('list-categories')}\`.${getMarkdownDescription()}`,
+You can retrieve a list of books with \`${withPrefix('list-books')}\` and categories with \`${withPrefix('list-categories')}\`.
+${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
       inputSchema: {
         type: 'object',
         properties: {
           bookUid: {
             type: 'string',
             description: `ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`${withPrefix('list-books')}\``
+          },
+          folderUid: {
+            type: 'string',
+            description: `ID of the folder to create the article in. It always starts with 'fo_'. You can retrieve the folders of a book with \`${withPrefix('get-folder')}\`. If omitted, the article is created in the root folder of the book.`
           },
           name: {
             type: 'string',
@@ -324,11 +449,13 @@ You can retrieve a list of books with \`${withPrefix('list-books')}\` and catego
       },
       handler: async ({
         bookUid,
+        folderUid,
         name,
         bodyMarkdown,
         categoryUids
       }: {
         bookUid: string;
+        folderUid?: string;
         name: string;
         bodyMarkdown?: string;
         categoryUids?: string[];
@@ -341,33 +468,31 @@ You can retrieve a list of books with \`${withPrefix('list-books')}\` and catego
           query: createArticleQuery,
           variables: {
             bookUid,
+            folderUid,
             name,
             bodyMarkdown,
             categoryUids
           }
         });
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify(
-                {
-                  uid: data.createArticle.article.uid,
-                  url: `${state.baseUrl}/articles/${data.createArticle.article.uid}`
-                },
-                null,
-                2
-              )
-            }
-          ]
-        };
+        const article = data.createArticle.article;
+        if (!article) {
+          return mutationErrorResult(data.createArticle.errors);
+        }
+        return jsonResult({
+          uid: article.uid,
+          url: `${state.baseUrl}/articles/${article.uid}`,
+          properties: article.properties,
+          warning: droppedFieldsWarning(bodyMarkdown, article)
+        });
       }
     },
 
     [withPrefix('update-article')]: {
-      description: `Update an existing article by its ID.
+      description: `Update an existing Runbook article by its ID.
 The article body is in Markdown format.
-You can specify categories for the article by their IDs, which always start with 'ca_'.${getMarkdownDescription()}`,
+The result includes the form fields (\`properties\`) saved from \`:::input\` blocks, with their real IDs.
+You can specify categories for the article by their IDs, which always start with 'ca_'.
+${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -425,26 +550,73 @@ You can specify categories for the article by their IDs, which always start with
             categoryUids
           }
         });
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify(
-                {
-                  uid: data.updateArticle.article.uid,
-                  url: `${state.baseUrl}/articles/${data.updateArticle.article.uid}`
-                },
-                null,
-                2
-              )
-            }
-          ]
-        };
+        const article = data.updateArticle.article;
+        if (!article) {
+          return mutationErrorResult(data.updateArticle.errors);
+        }
+        return jsonResult({
+          uid: article.uid,
+          url: `${state.baseUrl}/articles/${article.uid}`,
+          properties: article.properties,
+          warning: droppedFieldsWarning(bodyMarkdown, article)
+        });
+      }
+    },
+
+    [withPrefix('get-guide')]: {
+      description: `Get one of the guides for working with Runbook. They are the same as the skills this server publishes; use this tool when the skills are not available to you.
+- \`runbook\`: finding, reading, creating and updating articles
+- \`run-workflow\`: starting and continuing a workflow process
+- \`create-workflow\`: writing the steps and \`:::input\` form fields of a workflow book. Read it before creating or updating any article in a workflow book with \`${withPrefix('create-article')}\` or \`${withPrefix('update-article')}\`.
+A guide may refer to other files of it by relative path, such as \`references/input-fields.md\`. Read them by passing that path as \`file\`.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            enum: SKILL_NAMES,
+            description: 'Name of the guide'
+          },
+          file: {
+            type: 'string',
+            description:
+              'Path of a file of the guide, relative to the guide. Defaults to `SKILL.md`, the guide itself.',
+            default: 'SKILL.md'
+          }
+        },
+        required: ['name']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: 'Get Guide'
+      },
+      handler: async ({ name, file }: { name: string; file?: string }) => {
+        const path = file || 'SKILL.md';
+        const text = skillFiles(withPrefix)[`${name}/${path}`];
+        if (text === undefined) {
+          const known = SKILL_NAMES.includes(name);
+          return {
+            content: [
+              {
+                type: 'text',
+                text: known
+                  ? `No file ${path} in guide ${name}. Its files are: ${skillFilePaths(name).join(', ')}`
+                  : `Unknown guide: ${name}. Guides are: ${SKILL_NAMES.join(', ')}`
+              }
+            ],
+            isError: true
+          };
+        }
+        return { content: [{ type: 'text', text }] };
       }
     },
 
     [withPrefix('list-books')]: {
-      description: 'List top 100 books in the organization',
+      description:
+        'List the top 100 books (manuals and workflows) in the Runbook organization',
       inputSchema: {
         type: 'object',
         properties: {
@@ -479,7 +651,8 @@ You can specify categories for the article by their IDs, which always start with
     },
 
     [withPrefix('list-categories')]: {
-      description: 'List top 100 categories in a specified book with ID',
+      description:
+        'List the top 100 categories in a Runbook book, specified by its ID',
       inputSchema: {
         type: 'object',
         properties: {
@@ -515,7 +688,7 @@ You can specify categories for the article by their IDs, which always start with
     },
 
     [withPrefix('get-folder')]: {
-      description: `Retrieve a folder in a book with its ancestors and children (subfolders and articles).
+      description: `Retrieve a folder in a Runbook book with its ancestors and children (subfolders and articles).
 If \`folderUid\` is not provided, the root folder of the book will be retrieved.
 The articles in the result include only a name and UID. To get the full article body, call \`${withPrefix('get-article')}\`.`,
       inputSchema: {
@@ -605,8 +778,438 @@ The articles in the result include only a name and UID. To get the full article 
       }
     },
 
+    [withPrefix('list-workspaces')]: {
+      description: `List the workspaces of the Runbook organization that the user can see. A workspace groups books; a new book is created in one with \`${withPrefix('create-book')}\`.
+Pass \`manageable: true\` to list only the workspaces where the user can create books (\`canManage: true\`).`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          manageable: {
+            type: 'boolean',
+            description:
+              'If true, only the workspaces the user can manage, that is, create books in, are returned.'
+          }
+        }
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: 'List Workspaces'
+      },
+      handler: async ({ manageable }: { manageable?: boolean }) => {
+        const data = await runbook.graphql<
+          any,
+          GetWorkspacesQuery,
+          { manageable?: boolean }
+        >({
+          query: getWorkspacesQuery,
+          variables: { manageable }
+        });
+        return jsonResult(data.organization.workspaces.nodes);
+      }
+    },
+
+    [withPrefix('create-book')]: {
+      description: `Create a new Runbook book in a workspace: a workflow book (\`bookType: workflow\`, the template of a business process, whose articles are its steps) or a document book (\`bookType: document\`, a manual).
+Creating a book is visible to the other members of the workspace. Before calling this tool, tell the user the workspace, name, pathname and book type you are going to use and get their confirmation. Never create a book on your own initiative.
+Requires the permission to manage the workspace; \`${withPrefix('list-workspaces')}\` with \`manageable: true\` lists the workspaces where the user has it. ${PERMISSION_NOTICE}
+The book type cannot be changed later. A new workflow book starts with one initial article, its first step.
+${getWorkflowGuideNotice(withPrefix)}`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          workspaceUid: {
+            type: 'string',
+            description: `ID of the workspace to create the book in. It always starts with 'ws_'. You can retrieve a list of workspaces with \`${withPrefix('list-workspaces')}\`.`
+          },
+          name: {
+            type: 'string',
+            description: 'Name of the book, up to 100 characters.'
+          },
+          bookType: {
+            type: 'string',
+            enum: ['workflow', 'document'],
+            description:
+              '`workflow` for a business process, `document` for a manual. It cannot be changed later.'
+          },
+          pathname: {
+            type: 'string',
+            description:
+              'Path of the book in its URL (`/procs/<pathname>` or `/docs/<pathname>`), unique in the organization: 3 to 32 characters of letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit. If omitted, a random one such as `quiet-harbor` is generated.'
+          },
+          description: {
+            type: 'string',
+            description: 'Description of the book, up to 200 characters.'
+          },
+          finishMessage: {
+            type: 'string',
+            description:
+              'Workflow books only: the message shown when a process is completed, up to 2000 characters.'
+          }
+        },
+        required: ['workspaceUid', 'name', 'bookType']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Create Book'
+      },
+      handler: async ({
+        workspaceUid,
+        name,
+        bookType,
+        pathname,
+        description,
+        finishMessage
+      }: {
+        workspaceUid: string;
+        name: string;
+        bookType: string;
+        pathname?: string;
+        description?: string;
+        finishMessage?: string;
+      }) => {
+        const data = await runbook.graphql<
+          any,
+          CreateBookMutation,
+          CreateBookMutationVariables
+        >({
+          query: createBookQuery,
+          variables: {
+            workspaceUid,
+            name,
+            bookType,
+            // A blank pathname makes Runbook generate one
+            pathname: pathname ?? '',
+            description,
+            finishMessage
+          }
+        });
+        const book = data.createBook.book;
+        if (!book) {
+          return mutationErrorResult(data.createBook.errors);
+        }
+        return jsonResult(bookResult(state.baseUrl, book));
+      }
+    },
+
+    [withPrefix('update-book')]: {
+      description: `Change the settings of a Runbook book by its ID. Only the fields given are changed.
+Requires the permission to edit the book, and changing \`isHidden\` requires the permission to manage it. ${PERMISSION_NOTICE}
+Changing \`pathname\` changes the URLs of the book and its articles; ask the user before doing it.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          bookUid: {
+            type: 'string',
+            description: `ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`${withPrefix('list-books')}\``
+          },
+          name: {
+            type: 'string',
+            description: 'Name of the book, up to 100 characters.'
+          },
+          pathname: {
+            type: 'string',
+            description:
+              'Path of the book in its URL: 3 to 32 characters of letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit.'
+          },
+          description: {
+            type: 'string',
+            description: 'Description of the book, up to 200 characters.'
+          },
+          finishMessage: {
+            type: 'string',
+            description:
+              'Workflow books only: the message shown when a process is completed, up to 2000 characters.'
+          },
+          showConfirmation: {
+            type: 'boolean',
+            description:
+              'Workflow books only: whether to show a confirmation screen with the values entered before a process is completed.'
+          },
+          hideFolders: {
+            type: 'boolean',
+            description:
+              'Whether to hide the folders in the sidebar of the book (its table of contents).'
+          },
+          isHidden: {
+            type: 'boolean',
+            description:
+              'Whether to hide the book from the members of the workspace. Requires the permission to manage the book.'
+          }
+        },
+        required: ['bookUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Update Book'
+      },
+      handler: async ({
+        bookUid,
+        ...args
+      }: {
+        bookUid: string;
+      } & Omit<UpdateBookMutationVariables, 'uid'>) => {
+        const settings = pickArgs(args, [
+          'name',
+          'pathname',
+          'description',
+          'finishMessage',
+          'showConfirmation',
+          'hideFolders',
+          'isHidden'
+        ]);
+        const data = await runbook.graphql<
+          any,
+          UpdateBookMutation,
+          UpdateBookMutationVariables
+        >({
+          query: updateBookQuery,
+          variables: { uid: bookUid, ...settings }
+        });
+        const book = data.updateBook.book;
+        if (!book) {
+          return mutationErrorResult(data.updateBook.errors);
+        }
+        return jsonResult(bookResult(state.baseUrl, book));
+      }
+    },
+
+    [withPrefix('create-folder')]: {
+      description: `Create a folder in a Runbook book. It is added to the end of its parent folder; use \`${withPrefix('order-articles')}\` to place it elsewhere.
+In a workflow book, folders group related steps, such as "申請" (application) and "承認" (approval). Folders can be nested up to two levels below the root folder.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          bookUid: {
+            type: 'string',
+            description: `ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`${withPrefix('list-books')}\``
+          },
+          name: {
+            type: 'string',
+            description: 'Name of the folder, up to 100 characters.'
+          },
+          parentUid: {
+            type: 'string',
+            description: `ID of the parent folder. It always starts with 'fo_'. If omitted, the folder is created in the root folder of the book. You can retrieve the folders of a book with \`${withPrefix('get-folder')}\`.`
+          },
+          executionOrder: {
+            type: 'string',
+            enum: ['in_order', 'any_order'],
+            description:
+              'Workflow books only: `in_order` (default) runs the steps of the folder one after another; `any_order` lets the person do them in any order.'
+          }
+        },
+        required: ['bookUid', 'name']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Create Folder'
+      },
+      handler: async (args: CreateFolderMutationVariables) => {
+        const variables = pickArgs(args, [
+          'bookUid',
+          'parentUid',
+          'name',
+          'executionOrder'
+        ]);
+        const data = await runbook.graphql<
+          any,
+          CreateFolderMutation,
+          CreateFolderMutationVariables
+        >({
+          query: createFolderQuery,
+          variables
+        });
+        const folder = data.createFolder.folder;
+        if (!folder) {
+          return mutationErrorResult(data.createFolder.errors);
+        }
+        return jsonResult(folder);
+      }
+    },
+
+    [withPrefix('order-articles')]: {
+      description: `Reorder the articles and subfolders inside one folder of a Runbook book. In a workflow book this changes the order of the steps.
+Moves \`sourceUid\` (an article or subfolder directly in \`folderUid\`) just before \`moveBefore\`, or to the end of the folder if \`moveBefore\` is omitted. Check the current order with \`${withPrefix('get-folder')}\` first.
+The initial article of a workflow book is always first and cannot be moved. To move an article to another folder, use \`${withPrefix('move-article')}\`.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          folderUid: {
+            type: 'string',
+            description: `ID of the folder whose contents are reordered. It always starts with 'fo_'. The root folder's ID is the \`uid\` that \`${withPrefix('get-folder')}\` returns without \`folderUid\`.`
+          },
+          sourceUid: {
+            type: 'string',
+            description:
+              "ID of the article ('ar_') or subfolder ('fo_') to move. It must be directly in `folderUid`."
+          },
+          moveBefore: {
+            type: 'string',
+            description:
+              "ID of the article ('ar_') or subfolder ('fo_') to place `sourceUid` before. It must be directly in `folderUid`. If omitted, `sourceUid` is moved to the end of the folder."
+          }
+        },
+        required: ['folderUid', 'sourceUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Order Articles'
+      },
+      handler: async (args: OrderArticlesMutationVariables) => {
+        const variables = pickArgs(args, [
+          'folderUid',
+          'sourceUid',
+          'moveBefore'
+        ]);
+        const data = await runbook.graphql<
+          any,
+          OrderArticlesMutation,
+          OrderArticlesMutationVariables
+        >({
+          query: orderArticlesQuery,
+          variables
+        });
+        if (!data.orderArticles.success) {
+          return mutationErrorResult(data.orderArticles.errors);
+        }
+        return jsonResult({ success: true });
+      }
+    },
+
+    [withPrefix('move-article')]: {
+      description: `Move a Runbook article to another folder of its book. It is added to the end of that folder; use \`${withPrefix('order-articles')}\` afterwards to place it. The initial article of a workflow book cannot be moved.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          articleUid: {
+            type: 'string',
+            description:
+              "ID of the article to move. It always starts with 'ar_'."
+          },
+          bookUid: {
+            type: 'string',
+            description:
+              "ID of the book the article is in. It always starts with 'bk_'."
+          },
+          folderUid: {
+            type: 'string',
+            description: `ID of the folder to move the article to. It always starts with 'fo_'. You can retrieve the folders of a book, including the root folder, with \`${withPrefix('get-folder')}\`.`
+          }
+        },
+        required: ['articleUid', 'bookUid', 'folderUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Move Article'
+      },
+      handler: async ({
+        articleUid,
+        bookUid,
+        folderUid
+      }: {
+        articleUid: string;
+        bookUid: string;
+        folderUid: string;
+      }) => {
+        const data = await runbook.graphql<
+          any,
+          MoveArticleMutation,
+          MoveArticleMutationVariables
+        >({
+          query: moveArticleQuery,
+          variables: { uid: articleUid, bookUid, folderUid }
+        });
+        if (!data.moveArticle.success) {
+          return mutationErrorResult(data.moveArticle.errors);
+        }
+        return jsonResult({ success: true });
+      }
+    },
+
+    [withPrefix('list-workflow-properties')]: {
+      description: `List every form field (\`:::input\` block) of every step of a Runbook workflow book, with the step it belongs to, including unpublished steps.
+Use it to check that field names are unique in the workflow, that no step asks again for what an earlier step collected, and to name the fields when handing branching and notifications over to a human. Requires the permission to edit the book.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          bookUid: {
+            type: 'string',
+            description: `ID of the workflow book. It always starts with 'bk_'. You can retrieve a list of books with \`${withPrefix('list-books')}\``
+          }
+        },
+        required: ['bookUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: 'List Workflow Properties'
+      },
+      handler: async ({ bookUid }: { bookUid: string }) => {
+        const data = await runbook.graphql<
+          any,
+          GetBookPropertiesQuery,
+          { bookUid: string }
+        >({
+          query: getBookPropertiesQuery,
+          variables: { bookUid }
+        });
+        const book = data.node;
+        if (!book) {
+          return {
+            content: [
+              { type: 'text', text: `Error: Book not found: ${bookUid}` }
+            ],
+            isError: true
+          };
+        }
+        if (book.bookType !== 'workflow') {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Error: Book ${bookUid} is not a workflow book.`
+              }
+            ],
+            isError: true
+          };
+        }
+        const counts = new Map<string, number>();
+        for (const prop of book.properties) {
+          counts.set(prop.propName, (counts.get(prop.propName) ?? 0) + 1);
+        }
+        const duplicatedNames = [...counts]
+          .filter(([, count]) => count > 1)
+          .map(([name]) => name);
+        return jsonResult({
+          properties: book.properties,
+          duplicatedNames
+        });
+      }
+    },
+
     [withPrefix('list-assigned-processes')]: {
-      description: 'Get a list of processes assigned to the current user',
+      description:
+        'List the Runbook workflow processes in progress that are assigned to the current user',
       inputSchema: {
         type: 'object',
         properties: {}
@@ -654,7 +1257,8 @@ The articles in the result include only a name and UID. To get the full article 
     },
 
     [withPrefix('get-process')]: {
-      description: 'Get current process information by book UID',
+      description:
+        'Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before run-process',
       inputSchema: {
         type: 'object',
         properties: {
@@ -685,8 +1289,8 @@ The articles in the result include only a name and UID. To get the full article 
         bookUid: string;
         runStateUid?: string;
       }) => {
-        let book: Book | null = null;
-        let articleUid: string | null = null;
+        let book: Book | null;
+        let articleUid: string | null;
         let runState: RunState | null = null;
 
         // Check if the input is a URL or a book UID
@@ -824,7 +1428,7 @@ The articles in the result include only a name and UID. To get the full article 
 
     [withPrefix('run-process')]: {
       description:
-        'This tool is used to start a new process or continue an existing one. If the run state UID is not provided, a new process will be created. Before executing run-process, you must call get-process and follow its instructions.',
+        'Start a new Runbook workflow process or continue an existing one, submitting the values of the current step. If the run state UID is not provided, a new process will be created. Before executing run-process, you must call get-process and follow its instructions.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -889,9 +1493,8 @@ Only input elements with type="checkbox" can use string[] type.
         runStateUid?: string;
         propertyValues?: Record<string, string | string[]>;
       }) => {
-        let article: ArticleWithProperties | null = null;
-        let runState: RunProcessMutation['runProcess']['runState'] | null =
-          null;
+        let article: ArticleWithProperties | null;
+        let runState: RunProcessMutation['runProcess']['runState'] | null;
         const values = Object.entries(propertyValues || {}).map(
           ([propId, value]) => ({
             propId,
@@ -1014,7 +1617,7 @@ Only input elements with type="checkbox" can use string[] type.
     },
 
     [withPrefix('upload-run-state-file')]: {
-      description: `Get a presigned URL to upload an attachment file for a running process.
+      description: `Get a presigned URL to upload an attachment file for a running Runbook workflow process.
 This tool does NOT upload the file itself. It returns an \`upload_url\` that you must use to upload the file contents via HTTP PUT (e.g., \`curl -X PUT --upload-file <path> "<upload_url>"\` or \`fetch(upload_url, { method: 'PUT', body: <content> })\`). Set the \`Content-Type\` header to match the \`content_type\` if provided.
 After uploading, pass the returned \`uid\` to run-process propertyValues as an array of UIDs.
 # Example:

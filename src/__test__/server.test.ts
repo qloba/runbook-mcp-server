@@ -1,4 +1,5 @@
 import { ProtocolErrorCode } from '@modelcontextprotocol/client';
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
 import { RequestError } from '@runbook-docs/client';
 import getArticleQuery from '../queries/getArticle';
 import getBookQuery from '../queries/getBook';
@@ -42,6 +43,12 @@ describe.each(ERAS)('%s era', (era: Era) => {
       expect(conn.client.getInstructions()).toContain(
         'https://test.runbook.jp'
       );
+      expect(conn.client.getInstructions()).toContain(
+        'read the create-workflow skill'
+      );
+      expect(conn.client.getInstructions()).toContain(
+        'call my-runbook-get-guide'
+      );
     });
 
     it('negotiates the protocol revision of the era', async () => {
@@ -56,7 +63,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
       const serverInfo = result._meta?.['io.modelcontextprotocol/serverInfo'];
 
       if (era === 'modern') {
-        expect(serverInfo).toEqual({ name: 'Runbook', version: '1.10.0' });
+        expect(serverInfo).toEqual({ name: 'Runbook', version: '1.11.0' });
       } else {
         expect(serverInfo).toBeUndefined();
       }
@@ -70,11 +77,21 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       const { tools } = await conn.client.listTools();
 
-      expect(tools).toHaveLength(12);
+      expect(tools).toHaveLength(20);
       expect(tools.every((t) => t.name.startsWith('other-'))).toBe(true);
       // Cross references in descriptions follow the prefix too
       const search = tools.find((t) => t.name === 'other-search-articles');
       expect(search?.description).toContain('`other-get-article`');
+    });
+
+    it('points the article write tools to the workflow guide', async () => {
+      const { tools } = await conn.client.listTools();
+
+      for (const name of ['runbook-create-article', 'runbook-update-article']) {
+        const tool = tools.find((t) => t.name === name);
+        expect(tool?.description).toContain('create-workflow skill');
+        expect(tool?.description).toContain('`runbook-get-guide`');
+      }
     });
 
     it('marks only write tools as non read-only', async () => {
@@ -86,8 +103,13 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       expect(writable).toEqual([
         'runbook-create-article',
+        'runbook-create-book',
+        'runbook-create-folder',
+        'runbook-move-article',
+        'runbook-order-articles',
         'runbook-run-process',
         'runbook-update-article',
+        'runbook-update-book',
         'runbook-upload-run-state-file'
       ]);
     });
@@ -141,7 +163,8 @@ describe.each(ERAS)('%s era', (era: Era) => {
       const { resources } = await conn.client.listResources();
 
       expect(runbook.query).toHaveBeenCalledWith('getBooks', { first: 100 });
-      expect(resources).toEqual([
+      const books = resources.filter((r) => r.uri.startsWith('runbook://'));
+      expect(books).toEqual([
         {
           uri: 'runbook://books/bk_1',
           name: 'Manual',
@@ -157,11 +180,13 @@ describe.each(ERAS)('%s era', (era: Era) => {
       ]);
     });
 
-    it('lists the article template', async () => {
+    it('lists the book, article and skill templates', async () => {
       const { resourceTemplates } = await conn.client.listResourceTemplates();
 
       expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual([
-        'runbook://articles/{articleUid}'
+        'runbook://books/{bookUid}',
+        'runbook://articles/{articleUid}',
+        'skill://{+path}'
       ]);
     });
 
@@ -208,7 +233,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
         conn.client.readResource({ uri: 'runbook://folders/fo_1' })
       ).rejects.toMatchObject({
         code: ProtocolErrorCode.InvalidParams,
-        message: expect.stringContaining('Invalid URI: runbook://folders/fo_1')
+        data: { uri: 'runbook://folders/fo_1' }
       });
     });
 
@@ -233,37 +258,130 @@ describe.each(ERAS)('%s era', (era: Era) => {
     });
   });
 
-  describe('prompts', () => {
-    it('lists the init prompt', async () => {
-      const { prompts } = await conn.client.listPrompts();
+  describe('skills', () => {
+    const SKILL_URIS = [
+      'skill://create-workflow/SKILL.md',
+      'skill://run-workflow/SKILL.md',
+      'skill://runbook/SKILL.md'
+    ];
 
-      expect(prompts).toEqual([
-        {
-          name: 'runbook-init',
-          title: 'Runbook Skill Bootstrap',
-          description:
-            'Bootstrap a Runbook skill file with the current environment snapshot',
-          arguments: []
-        }
+    it('declares the skills extension', async () => {
+      expect(new SkillsClient(conn.client).supported).toBe(true);
+    });
+
+    it('lists the skills', async () => {
+      const { skills, invalid } = await new SkillsClient(conn.client).list();
+
+      expect(invalid).toEqual([]);
+      expect(skills.map((s) => s.uri)).toEqual(SKILL_URIS);
+      const createWorkflow = skills[0];
+      expect(createWorkflow.frontmatter.name).toBe('create-workflow');
+      expect(createWorkflow.frontmatter.description).toContain('workflow book');
+      expect(
+        (createWorkflow.resources as { uri: string }[]).map((r) => r.uri)
+      ).toEqual([
+        'skill://create-workflow/SKILL.md',
+        'skill://create-workflow/references/input-fields.md'
       ]);
     });
 
-    it('returns the prompt as a user message with prefixed tool names', async () => {
-      const { messages } = await conn.client.getPrompt({
-        name: 'runbook-init'
-      });
+    it('serves files that match their digests and frontmatter', async () => {
+      const skillsClient = new SkillsClient(conn.client);
+      const { skills } = await skillsClient.list();
 
-      expect(messages).toHaveLength(1);
-      expect(messages[0].role).toBe('user');
-      const text = (messages[0].content as { text: string }).text;
-      expect(text).toMatch(/^# runbook-init prompt/);
-      expect(text).toContain('`runbook-list-books`');
+      for (const skill of skills) {
+        for (const { uri } of skill.resources as { uri: string }[]) {
+          const file = await skillsClient.read(skill, uri);
+          expect(file.verified).toBe(true);
+        }
+      }
     });
 
-    it('rejects an unknown prompt', async () => {
-      await expect(
-        conn.client.getPrompt({ name: 'runbook-nope' })
-      ).rejects.toThrow(/Unknown prompt: runbook-nope/);
+    it('lists the SKILL.md files as resources', async () => {
+      runbook.query.mockResolvedValue({
+        organization: { books: { nodes: [] } }
+      });
+
+      const { resources } = await conn.client.listResources();
+
+      expect(resources.map((r) => r.uri)).toEqual(SKILL_URIS);
+    });
+
+    it('reads a skill with prefixed tool names', async () => {
+      await conn.close();
+      conn = await connect({ ...defaultState, name: 'other' }, era);
+
+      const { contents } = await conn.client.readResource({
+        uri: 'skill://create-workflow/SKILL.md'
+      });
+
+      const text = (contents[0] as { text: string }).text;
+      expect(text).toMatch(/^---\nname: create-workflow\ndescription: "/);
+      expect(text).toContain('`other-create-article`');
+      expect(text).toContain('references/input-fields.md');
+    });
+
+    it('reads a supporting file', async () => {
+      const { contents } = await conn.client.readResource({
+        uri: 'skill://create-workflow/references/input-fields.md'
+      });
+
+      expect((contents[0] as { text: string }).text).toContain(
+        ':::input select { uid="new1" required=true }'
+      );
+    });
+
+    it('serves no prompts', async () => {
+      expect(conn.client.getServerCapabilities()?.prompts).toBeUndefined();
+    });
+  });
+
+  describe('get-guide', () => {
+    it('returns the same text as the skill', async () => {
+      const { contents } = await conn.client.readResource({
+        uri: 'skill://run-workflow/SKILL.md'
+      });
+
+      const result = await callTool(conn.client, 'runbook-get-guide', {
+        name: 'run-workflow'
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.content[0].text).toBe(
+        (contents[0] as { text: string }).text
+      );
+    });
+
+    it('returns a supporting file', async () => {
+      const result = await callTool(conn.client, 'runbook-get-guide', {
+        name: 'create-workflow',
+        file: 'references/input-fields.md'
+      });
+
+      expect(result.content[0].text).toMatch(/^# The `:::input` field/);
+    });
+
+    it('lists the files of a guide for an unknown file', async () => {
+      const result = await callTool(conn.client, 'runbook-get-guide', {
+        name: 'create-workflow',
+        file: 'nope.md'
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(
+        'SKILL.md, references/input-fields.md'
+      );
+    });
+
+    it('lists the guides for an unknown name', async () => {
+      const result = await callTool(conn.client, 'runbook-get-guide', {
+        name: 'nope'
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(
+        'runbook, run-workflow, create-workflow'
+      );
     });
   });
 });

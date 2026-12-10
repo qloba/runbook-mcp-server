@@ -1,6 +1,9 @@
+import ArticleProperty from './ArticleProperty';
 export default `
+  ${ArticleProperty}
   mutation createArticle(
     $bookUid: ID!
+    $folderUid: ID
     $name: String!
     $bodyMarkdown: String
     $categoryUids: [ID!]
@@ -8,6 +11,7 @@ export default `
     createArticle(
       input: {
         bookUid: $bookUid
+        folderUid: $folderUid
         name: $name
         bodyMarkdown: $bodyMarkdown
         isPublished: true
@@ -17,6 +21,12 @@ export default `
       article {
         uid
         id
+        properties {
+          ...ArticleProperty
+        }
+        book {
+          bookType
+        }
       }
       success
       errors {
