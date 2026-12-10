@@ -280,6 +280,28 @@ function checksFor(era) {
       }
     ],
     [
+      'tools/call: a missing required argument is reported by name',
+      async () => {
+        const res = await run([
+          '--method',
+          'tools/call',
+          '--tool-name',
+          'runbook-get-folder'
+        ]);
+        assert(res.code === 5, `exit ${res.code}, expected 5`);
+        assert(
+          res.error?.code === 'tool_is_error',
+          `error: ${JSON.stringify(res.error)}`
+        );
+        assert(
+          firstText(res.json?.result).includes(
+            "must have required property 'bookUid'"
+          ),
+          JSON.stringify(res.json)
+        );
+      }
+    ],
+    [
       'get-process: rejects a non-process URL without calling the API',
       async () => {
         const res = await run([

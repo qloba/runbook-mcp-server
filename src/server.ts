@@ -3,6 +3,7 @@
 import { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { registerResources } from './resources/resources';
 import { toolHandlers } from './tools/tools';
+import { argumentValidator } from './tools/validate';
 import { loadSkillCatalog } from './skills';
 import { McpState } from './state';
 import { RequestError } from '@runbook-docs/client';
@@ -58,6 +59,12 @@ This server publishes skills on how to use these tools: runbook (finding, readin
   const debugEnabled = !!process.env.RUNBOOK_DEBUG;
 
   const toolHandlersInstance = toolHandlers(state);
+  const validators = Object.fromEntries(
+    Object.entries(toolHandlersInstance).map(([name, handler]) => [
+      name,
+      argumentValidator(name, handler.inputSchema)
+    ])
+  );
   const server = mcp.server;
 
   registerResources(mcp, state);
@@ -84,6 +91,16 @@ This server publishes skills on how to use these tools: runbook (finding, readin
 
     if (debugEnabled) {
       console.error(`[runbook-mcp][call] ${name}`, JSON.stringify(args));
+    }
+    const invalid = await validators[name](args);
+    if (invalid) {
+      if (debugEnabled) {
+        console.error(
+          `[runbook-mcp][invalid] ${name}`,
+          invalid.content[0].type === 'text' ? invalid.content[0].text : ''
+        );
+      }
+      return invalid;
     }
     try {
       const response = await handler.handler(args);

@@ -56,7 +56,7 @@ The codebase follows a modular MCP server architecture:
 When adding new tools:
 1. Add the handler to `toolHandlers` object in `src/tools/tools.ts`
 2. Use the naming pattern: `[withPrefix('tool-name')]`
-3. Include proper `inputSchema` with required fields
+3. Include proper `inputSchema` with required fields. `tools/call` validates the arguments against it (`src/tools/validate.ts`) before the handler runs; optional arguments also accept `null`, which is passed through to Runbook (it removes the value of a `required: false` GraphQL argument). Declare `type: ['string', 'null']` where `null` has a meaning the AI should know about
 4. Handle errors gracefully and return structured responses
 
 ## Working with Resources

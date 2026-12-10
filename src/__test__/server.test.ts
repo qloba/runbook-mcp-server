@@ -147,6 +147,82 @@ describe.each(ERAS)('%s era', (era: Era) => {
     });
   });
 
+  describe('tools/call argument validation', () => {
+    it('names a missing required argument without calling the API', async () => {
+      const result = await callTool(conn.client, 'runbook-get-folder', {});
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(
+        "Error: Invalid arguments for runbook-get-folder: data must have required property 'bookUid'"
+      );
+      expect(runbook.graphql).not.toHaveBeenCalled();
+    });
+
+    it('reports every problem at once', async () => {
+      const result = await callTool(conn.client, 'runbook-get-process', {
+        runStateUid: 1
+      });
+
+      expect(result.content[0].text).toContain(
+        "must have required property 'bookUid'"
+      );
+      expect(result.content[0].text).toContain(
+        'data/runStateUid must be string'
+      );
+    });
+
+    it('names the allowed values of an enum', async () => {
+      const result = await callTool(conn.client, 'runbook-list-articles', {
+        bookUid: 'bk_1',
+        orderBy: 'title'
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(
+        'data/orderBy must be equal to one of the allowed values: updatedAt, createdAt, name, popularity'
+      );
+      expect(runbook.query).not.toHaveBeenCalled();
+    });
+
+    it('rejects null for a required argument', async () => {
+      const result = await callTool(conn.client, 'runbook-get-folder', {
+        bookUid: null
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('data/bookUid must be string');
+    });
+
+    it('passes null for an optional argument through to Runbook', async () => {
+      runbook.query.mockResolvedValue({ searchResults: { nodes: [] } });
+
+      const result = await callTool(conn.client, 'runbook-search-articles', {
+        keywords: 'foo',
+        scope: null,
+        orderBy: null
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(runbook.query).toHaveBeenCalledWith('search', {
+        keywords: 'foo',
+        scope: null,
+        orderBy: null
+      });
+    });
+
+    it('lets undeclared arguments through', async () => {
+      runbook.query.mockResolvedValue({
+        organization: { books: { nodes: [] } }
+      });
+
+      const result = await callTool(conn.client, 'runbook-list-books', {
+        unknown: 1
+      });
+
+      expect(result.isError).toBeUndefined();
+    });
+  });
+
   describe('resources', () => {
     it('lists books as resources', async () => {
       runbook.query.mockResolvedValue({
