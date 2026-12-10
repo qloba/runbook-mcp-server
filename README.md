@@ -7,11 +7,11 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
 ### Tools
 
 - **`get-article`**
-  - Retrieve the article by its ID from the database.
+  - Retrieve a Runbook article, including its full Markdown body, by its ID or URL.
   - Required inputs:
     - `articleUid` (string): ID of the article to retrieve. It always starts with `ar_`.
 - **`list-articles`**
-  - List top 100 articles in a specified book with ID. The result does not include full article bodies as they are truncated to 200 characters. You will need to retrieve the full content by calling `get-article`.
+  - List the top 100 articles in a Runbook book, specified by its ID. The result does not include full article bodies as they are truncated to 200 characters. You will need to retrieve the full content by calling `get-article`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
   - Optional inputs:
@@ -19,7 +19,7 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `categoryUid` (string): ID of the category. It always starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
     - `orderBy` (string): Sort field (updatedAt, createdAt, 'name', or 'popularity').
 - **`create-article`**
-  - Create a new article in a specified book with ID. The article body is in Markdown format. The article will be created in the root folder of the book. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
+  - Create a new article in a Runbook book, specified by its ID. The article body is in Markdown format. The article will be created in the root folder of the book. You can specify categories for the article by their IDs, which always start with 'ca_'. You can retrieve a list of books with \`list-books\` and categories with \`list-categories\`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
     - `name` (string): Name of the article to create.
@@ -27,7 +27,7 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `bodyMarkdown` (string): Body of the article in Markdown format. If not provided, an empty article will be created.
     - `categoryUids` (array): IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
 - **`update-article`**
-  - Update an existing article by its ID. The article body is in Markdown format. You can specify categories for the article by their IDs, which always start with 'ca_'.
+  - Update an existing Runbook article by its ID. The article body is in Markdown format. You can specify categories for the article by their IDs, which always start with 'ca_'.
   - Required inputs:
     - `articleUid` (string): ID of the article to update. It always starts with `ar_`. You can retrieve a list of articles with \`list-articles\`.
   - Optional inputs:
@@ -41,15 +41,15 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
   - Optional inputs:
     - `file` (string): A file of the guide, relative to it, such as `references/input-fields.md`. Default: `SKILL.md`.
 - **`list-books`**
-  - List top 100 books in the organization.
+  - List the top 100 books (manuals and workflows) in the Runbook organization.
   - Optional inputs:
     - `bookName` (string): If provided, the result will be filtered by book name.
 - **`list-categories`**
-  - List top 100 categories in a specified book with ID.
+  - List the top 100 categories in a Runbook book, specified by its ID.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
 - **`get-folder`**
-  - Retrieve a folder in a book with its ancestors and children (subfolders and articles). If `folderUid` is not provided, the root folder of the book will be retrieved. The articles in the result include only a name and UID. To get the full article body, call \`get-article\`.
+  - Retrieve a folder in a Runbook book with its ancestors and children (subfolders and articles). If `folderUid` is not provided, the root folder of the book will be retrieved. The articles in the result include only a name and UID. To get the full article body, call \`get-article\`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. You can retrieve a list of books with \`list-books\`.
   - Optional inputs:
@@ -64,16 +64,16 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `offset` (number): Offset of the search result.
     - `orderBy` (string): Sort field (updatedAt, createdAt, or 'score'). Default: score.
 - **`list-assigned-processes`**
-  - Get a list of in-progress processes (workflow run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
+  - Get a list of in-progress Runbook workflow processes (run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
   - No inputs.
 - **`get-process`**
-  - Get current process information by book UID.
+  - Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before `run-process`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. The book type must be 'workflow'.
   - Optional inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, the first run state will be used.
 - **`run-process`**
-  - This tool is used to start a new process or continue an existing one. If the run state UID is not provided, a new process will be created.
+  - Start a new Runbook workflow process or continue an existing one, submitting the values of the current step. If the run state UID is not provided, a new process will be created.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. The book type must be 'workflow'.
     - `articleUid` (string): ID of the article. It always starts with 'ar_'. The article UID is included in the return value of \`get-process\` and \`run-process\`.

@@ -148,7 +148,8 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('get-article')]: {
-      description: 'Retrieve the article by its ID or URL from the database.',
+      description:
+        'Retrieve a Runbook article, including its full Markdown body, by its ID or URL.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -237,7 +238,7 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('list-articles')]: {
-      description: `List top 100 articles in a specified book with ID.
+      description: `List the top 100 articles in a Runbook book, specified by its ID.
 The result does not include full article bodies as they are truncated to 200 characters.
 You will need to retrieve the full content by calling \`${withPrefix('get-article')}\`.`,
       inputSchema: {
@@ -291,7 +292,7 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
     },
 
     [withPrefix('create-article')]: {
-      description: `Create a new article in a specified book with ID.
+      description: `Create a new article in a Runbook book, specified by its ID.
 The article body is in Markdown format. The article will be created in the root folder of the book.
 You can specify categories for the article by their IDs, which always start with 'ca_'
 You can retrieve a list of books with \`${withPrefix('list-books')}\` and categories with \`${withPrefix('list-categories')}\`.
@@ -371,7 +372,7 @@ ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
     },
 
     [withPrefix('update-article')]: {
-      description: `Update an existing article by its ID.
+      description: `Update an existing Runbook article by its ID.
 The article body is in Markdown format.
 You can specify categories for the article by their IDs, which always start with 'ca_'.
 ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
@@ -502,7 +503,8 @@ A guide may refer to other files of it by relative path, such as \`references/in
     },
 
     [withPrefix('list-books')]: {
-      description: 'List top 100 books in the organization',
+      description:
+        'List the top 100 books (manuals and workflows) in the Runbook organization',
       inputSchema: {
         type: 'object',
         properties: {
@@ -537,7 +539,8 @@ A guide may refer to other files of it by relative path, such as \`references/in
     },
 
     [withPrefix('list-categories')]: {
-      description: 'List top 100 categories in a specified book with ID',
+      description:
+        'List the top 100 categories in a Runbook book, specified by its ID',
       inputSchema: {
         type: 'object',
         properties: {
@@ -573,7 +576,7 @@ A guide may refer to other files of it by relative path, such as \`references/in
     },
 
     [withPrefix('get-folder')]: {
-      description: `Retrieve a folder in a book with its ancestors and children (subfolders and articles).
+      description: `Retrieve a folder in a Runbook book with its ancestors and children (subfolders and articles).
 If \`folderUid\` is not provided, the root folder of the book will be retrieved.
 The articles in the result include only a name and UID. To get the full article body, call \`${withPrefix('get-article')}\`.`,
       inputSchema: {
@@ -664,7 +667,8 @@ The articles in the result include only a name and UID. To get the full article 
     },
 
     [withPrefix('list-assigned-processes')]: {
-      description: 'Get a list of processes assigned to the current user',
+      description:
+        'List the Runbook workflow processes in progress that are assigned to the current user',
       inputSchema: {
         type: 'object',
         properties: {}
@@ -712,7 +716,8 @@ The articles in the result include only a name and UID. To get the full article 
     },
 
     [withPrefix('get-process')]: {
-      description: 'Get current process information by book UID',
+      description:
+        'Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before run-process',
       inputSchema: {
         type: 'object',
         properties: {
@@ -882,7 +887,7 @@ The articles in the result include only a name and UID. To get the full article 
 
     [withPrefix('run-process')]: {
       description:
-        'This tool is used to start a new process or continue an existing one. If the run state UID is not provided, a new process will be created. Before executing run-process, you must call get-process and follow its instructions.',
+        'Start a new Runbook workflow process or continue an existing one, submitting the values of the current step. If the run state UID is not provided, a new process will be created. Before executing run-process, you must call get-process and follow its instructions.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -1072,7 +1077,7 @@ Only input elements with type="checkbox" can use string[] type.
     },
 
     [withPrefix('upload-run-state-file')]: {
-      description: `Get a presigned URL to upload an attachment file for a running process.
+      description: `Get a presigned URL to upload an attachment file for a running Runbook workflow process.
 This tool does NOT upload the file itself. It returns an \`upload_url\` that you must use to upload the file contents via HTTP PUT (e.g., \`curl -X PUT --upload-file <path> "<upload_url>"\` or \`fetch(upload_url, { method: 'PUT', body: <content> })\`). Set the \`Content-Type\` header to match the \`content_type\` if provided.
 After uploading, pass the returned \`uid\` to run-process propertyValues as an array of UIDs.
 # Example:
