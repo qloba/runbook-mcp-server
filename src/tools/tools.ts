@@ -169,7 +169,7 @@ You will need to retrieve the full content by calling \`${withPrefix('get-articl
         title: 'Get Article'
       },
       handler: async ({ articleUid }: { articleUid: string }) => {
-        let article: GetArticleQuery['node'] | null = null;
+        let article: GetArticleQuery['node'] | null;
 
         // Check if the input is a URL or an article UID
         const isUrl = articleUid.startsWith('https://');
@@ -748,8 +748,8 @@ The articles in the result include only a name and UID. To get the full article 
         bookUid: string;
         runStateUid?: string;
       }) => {
-        let book: Book | null = null;
-        let articleUid: string | null = null;
+        let book: Book | null;
+        let articleUid: string | null;
         let runState: RunState | null = null;
 
         // Check if the input is a URL or a book UID
@@ -952,9 +952,8 @@ Only input elements with type="checkbox" can use string[] type.
         runStateUid?: string;
         propertyValues?: Record<string, string | string[]>;
       }) => {
-        let article: ArticleWithProperties | null = null;
-        let runState: RunProcessMutation['runProcess']['runState'] | null =
-          null;
+        let article: ArticleWithProperties | null;
+        let runState: RunProcessMutation['runProcess']['runState'] | null;
         const values = Object.entries(propertyValues || {}).map(
           ([propId, value]) => ({
             propId,
