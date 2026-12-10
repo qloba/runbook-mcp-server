@@ -34,9 +34,12 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `name` (string): Name of the article to update.
     - `bodyMarkdown` (string): Body of the article in Markdown format. If not provided, the body will not be updated.
     - `categoryUids` (array): IDs of the categories to assign to the article. Each ID starts with 'ca_'. You can retrieve a list of categories with \`list-categories\`.
-- **`get-workflow-guide`**
-  - Get the guide for creating and editing the steps of a workflow book: what an article is in a workflow, the `:::input` syntax for form fields, and which settings are left to a human. The server instructions and the `create-article` / `update-article` descriptions tell the AI to call it before writing articles in a workflow book. The same guide is available as the `create-workflow` prompt.
-  - No inputs.
+- **`get-guide`**
+  - Get one of the guides that the server also publishes as skills (see "Skills"), for clients that do not support skills over MCP. The server instructions and the `create-article` / `update-article` descriptions point the AI to the `create-workflow` guide before it writes articles in a workflow book.
+  - Required inputs:
+    - `name` (string): `runbook`, `run-workflow` or `create-workflow`.
+  - Optional inputs:
+    - `file` (string): A file of the guide, relative to it, such as `references/input-fields.md`. Default: `SKILL.md`.
 - **`list-books`**
   - List top 100 books in the organization.
   - Optional inputs:
@@ -78,12 +81,16 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, a new process will be created.
     - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body. Only input elements with type="checkbox" can use string[] type.
 
-### Prompts
+### Skills
 
-- **`init`**
-  - Bootstrap a skill file (`SKILL.md`) that caches the books of the Runbook environment and the operational patterns for the tools.
-- **`create-workflow`**
-  - Guide the AI through writing the steps of a workflow book: what an article is in a workflow, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, and which settings (folders, conditional branching, assignees, workflow actions) are left to a human in the web UI.
+The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (`io.modelcontextprotocol/skills`). Clients that support it, such as Claude Code, load them when they are relevant. Other clients can read the same text with the `get-guide` tool.
+
+- **`runbook`** (`skill://runbook/SKILL.md`)
+  - Finding books, searching and reading articles (including what to do when a search finds nothing), and creating and updating articles.
+- **`run-workflow`** (`skill://run-workflow/SKILL.md`)
+  - Starting and continuing a workflow process: finding the user's pending processes, reading the current step with `get-process`, filling in `propertyValues`, uploading files, and following `run-process` to the next step.
+- **`create-workflow`** (`skill://create-workflow/SKILL.md`)
+  - Writing the steps of a workflow book: what an article is in a workflow, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, and which settings (folders, conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
 
 ## Requirements
 

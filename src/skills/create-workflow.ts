@@ -1,7 +1,12 @@
-// The workflow authoring guide, shared by the create-workflow prompt (invoked
-// by the user) and the get-workflow-guide tool (called by the model itself).
-export function workflowGuide(withPrefix: (str: string) => string): string {
-  return `You are going to build the content of a Runbook **workflow** with the Runbook MCP tools: the steps of the process and the input forms on each step. Read this whole guide first. It explains what a workflow is in Runbook, what you are expected to do and what is left to a human, and the exact Markdown syntax that turns into form fields.
+// The create-workflow skill: how to write the steps of a workflow book and
+// their :::input form fields. Served as an MCP skill and by the get-guide tool.
+
+export const createWorkflowDescription = `Build or edit a Runbook workflow book (bookType workflow), meaning the steps of a business process and the input forms on each step. Use this whenever the user wants to create, design, change or add steps or form fields to a Runbook workflow, such as an application, request, approval flow or checklist (ワークフロー作成, 申請フォーム, 承認フロー), and before creating or updating any article in a workflow book.`;
+
+export function createWorkflowSkill(
+  withPrefix: (str: string) => string
+): string {
+  return `You are going to build the content of a Runbook **workflow** with the Runbook MCP tools: the steps of the process and the input forms on each step. Read this whole skill first. It explains what a workflow is in Runbook, what you are expected to do and what is left to a human, and the exact Markdown syntax that turns into form fields.
 
 Talk to the user in their language. Write article names, field names and help text in the language the workflow's users work in.
 
@@ -61,12 +66,60 @@ The Markdown body sent to \`${withPrefix('create-article')}\` / \`${withPrefix('
    - For an **existing field**, keep the \`uid\` exactly as \`${withPrefix('get-article')}\` returned it (such as \`uid="3:dhks024mk2yhv7bkrskrp91myr"\`).
 2. **Second line**: the field name. Mandatory. It is shown in bold above the field, and the human picks fields by this name when setting up conditions and notifications, so keep it short and unique within the workflow.
 3. **Third line (optional)**: help text shown under the name, on a single line. It must not start with \`<\`, or it is read as markup.
-4. **Choices**, for \`select\`, \`radio\` and \`checkbox\` only, written as the HTML shown below. Other types need nothing more: the HTML that \`${withPrefix('get-article')}\` shows for them is ignored on import and can be left out.
+4. **Choices**, for \`select\`, \`radio\` and \`checkbox\` only, written as HTML (see \`references/input-fields.md\`). Other types need nothing more: the HTML that \`${withPrefix('get-article')}\` shows for them is ignored on import and can be left out.
 5. **Closing line**: \`:::\` alone on its line, with nothing after it.
 
 Leave a blank line before and after each block. Blocks must sit at the **top level** of the article: never put one inside a list, quote, table, callout or \`:::details\` block (a field inside \`:::details\` makes the whole save fail).
 
-### Field types
+**Before writing any field, read \`references/input-fields.md\`.** It lists the field types, the attributes (\`required\`, \`readOnly\`, \`defaultSource\`, …), the exact markup for choices, and a complete example step.
+
+## Writing good steps
+
+- Start each step with a sentence or two on what the person does in this step and why. Put caveats in \`:::callout warning\`.
+- Group the fields of a long form under \`##\` headings. Never use \`#\`, which is the article title.
+- Ask for each piece of information once in the whole workflow; do not make a later step re-enter what an earlier step collected.
+- On review or approval steps, collect the decision as a field, such as a \`radio\` "承認結果" with "承認" / "差し戻し" and a \`textarea\` "コメント", so the human can branch and notify on it.
+- Mark a field \`required\` only when the process cannot go on without it.
+- Fill in what is already known about the person with \`defaultSource\` (\`user_name\`, \`user_email\`, \`now\`) instead of making them type it.
+- The article name is the step name shown in the process. Keep it short and action-oriented ("申請内容の入力", "上長承認").
+
+## Changing an existing step
+
+1. Call \`${withPrefix('get-article')}\` and start from the Markdown it returns. Existing fields come back as \`:::input\` blocks with their real \`uid\`.
+2. Keep those \`uid\`s unchanged. The human's conditions and notifications, and the values stored in processes already run, refer to fields by these IDs. A field whose \`uid\` changes, or that is removed, breaks them, and changing a field's type or choices can break conditions too. Tell the user before removing a field or changing its type or choices.
+3. Use new placeholders (\`uid="new1"\`, …) only for the fields you add.
+4. Send the whole body back with \`${withPrefix('update-article')}\`: \`bodyMarkdown\` replaces the entire body.
+
+## Verification
+
+After creating or updating a step, call \`${withPrefix('get-article')}\` and check that:
+
+- every field you wrote is there. A missing field means its block was malformed, most often a missing \`uid\` or a closing line that is not exactly \`:::\`;
+- the placeholders were replaced by real IDs (\`uid="<number>:<id>"\`);
+- the types, \`required\` flags, defaults and choices are what you intended.
+
+Fix any problem with \`${withPrefix('update-article')}\`, keeping the IDs that were assigned.
+
+## Hand-off
+
+When the steps are written, give the user:
+
+1. The steps in order, with a link to each article.
+2. What to set up in the Runbook web UI, naming steps and fields:
+   - folders and reordering, if the steps should be grouped or moved;
+   - conditional branching, for example "show the step '部長承認' only when '金額（円）' is 100000 or more";
+   - the assignees of each step;
+   - workflow actions, for example "email the requester when '承認結果' is '差し戻し'".`;
+}
+
+export function inputFieldsReference(
+  withPrefix: (str: string) => string
+): string {
+  return `# The \`:::input\` field reference
+
+Field types, attributes, choices and a complete example step, for the \`:::input\` blocks described in the create-workflow skill. Fields are written into articles with \`${withPrefix('create-article')}\` / \`${withPrefix('update-article')}\`.
+
+## Field types
 
 | Type | Use for | Value |
 |---|---|---|
@@ -83,7 +136,7 @@ Leave a blank line before and after each block. Blocks must sit at the **top lev
 | \`checkbox\` | Any number of choices | list of choices |
 | \`file\` | File upload | uploaded files |
 
-### Attributes
+## Attributes
 
 | Attribute | Meaning |
 |---|---|
@@ -97,7 +150,7 @@ Leave a blank line before and after each block. Blocks must sit at the **top lev
 
 Quote string values with double quotes; \`true\`, \`false\` and numbers need no quotes.
 
-### Choices
+## Choices
 
 Choices are read from the \`value\` attribute of the markup. The value is what gets stored, so it is also what a human's branching conditions compare against: keep values short and stable, and do not rename them once the workflow is in use. Do not use \`"\` in a value.
 
@@ -125,7 +178,7 @@ Choices are read from the \`value\` attribute of the markup. The value is what g
 :::
 \`\`\`
 
-### Example step
+## Example step
 
 \`\`\`markdown
 立て替えた経費の精算を申請します。領収書を必ず添付してください。
@@ -173,43 +226,5 @@ Choices are read from the \`value\` attribute of the markup. The value is what g
 :::input file { uid="new7" required=true maxFiles=5 }
 領収書
 :::
-\`\`\`
-
-## Writing good steps
-
-- Start each step with a sentence or two on what the person does in this step and why. Put caveats in \`:::callout warning\`.
-- Group the fields of a long form under \`##\` headings. Never use \`#\`, which is the article title.
-- Ask for each piece of information once in the whole workflow; do not make a later step re-enter what an earlier step collected.
-- On review or approval steps, collect the decision as a field, such as a \`radio\` "承認結果" with "承認" / "差し戻し" and a \`textarea\` "コメント", so the human can branch and notify on it.
-- Mark a field \`required\` only when the process cannot go on without it.
-- Fill in what is already known about the person with \`defaultSource\` (\`user_name\`, \`user_email\`, \`now\`) instead of making them type it.
-- The article name is the step name shown in the process. Keep it short and action-oriented ("申請内容の入力", "上長承認").
-
-## Changing an existing step
-
-1. Call \`${withPrefix('get-article')}\` and start from the Markdown it returns. Existing fields come back as \`:::input\` blocks with their real \`uid\`.
-2. Keep those \`uid\`s unchanged. The human's conditions and notifications, and the values stored in processes already run, refer to fields by these IDs. A field whose \`uid\` changes, or that is removed, breaks them, and changing a field's type or choices can break conditions too. Tell the user before removing a field or changing its type or choices.
-3. Use new placeholders (\`uid="new1"\`, …) only for the fields you add.
-4. Send the whole body back with \`${withPrefix('update-article')}\`: \`bodyMarkdown\` replaces the entire body.
-
-## Verification
-
-After creating or updating a step, call \`${withPrefix('get-article')}\` and check that:
-
-- every field you wrote is there. A missing field means its block was malformed, most often a missing \`uid\` or a closing line that is not exactly \`:::\`;
-- the placeholders were replaced by real IDs (\`uid="<number>:<id>"\`);
-- the types, \`required\` flags, defaults and choices are what you intended.
-
-Fix any problem with \`${withPrefix('update-article')}\`, keeping the IDs that were assigned.
-
-## Hand-off
-
-When the steps are written, give the user:
-
-1. The steps in order, with a link to each article.
-2. What to set up in the Runbook web UI, naming steps and fields:
-   - folders and reordering, if the steps should be grouped or moved;
-   - conditional branching, for example "show the step '部長承認' only when '金額（円）' is 100000 or more";
-   - the assignees of each step;
-   - workflow actions, for example "email the requester when '承認結果' is '差し戻し'".`;
+\`\`\``;
 }

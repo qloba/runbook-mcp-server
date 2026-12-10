@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-import { CallToolResult, Server } from '@modelcontextprotocol/server';
-import { resourceHandlers } from './resources/resources';
+import { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import { registerResources } from './resources/resources';
 import { toolHandlers } from './tools/tools';
-import { promptHandlers } from './prompts/prompts';
+import { loadSkillCatalog } from './skills';
 import { McpState } from './state';
 import { RequestError } from '@runbook-docs/client';
 
@@ -35,7 +35,7 @@ function getErrorResponse(e: any): CallToolResult {
 }
 
 export async function buildServer(state: McpState) {
-  const server = new Server(
+  const mcp = new McpServer(
     {
       name: kebabToPascal(state.name),
       version: '1.10.0'
@@ -43,48 +43,25 @@ export async function buildServer(state: McpState) {
     {
       capabilities: {
         resources: {},
-        tools: {},
-        prompts: {}
+        tools: {}
       },
       instructions: `
 This MCP server provides access to Runbook for document management and business workflow automation.
 Always use Runbook MCP tools (e.g. runbook-create-article, runbook-update-article, runbook-list-articles) to interact with Runbook. Never attempt alternative approaches such as direct HTTP requests or curl commands instead of using these tools.
 This MCP server connects to the Runbook tenant: ${state.baseUrl}.
 When multiple Runbook MCP servers are configured, each connects to a different tenant. Always confirm which tenant the user intends to operate on before creating or updating content. If unclear, ask the user to specify the target tenant.
-Before creating or updating articles in a workflow book (bookType: workflow), call ${state.name}-get-workflow-guide and follow it. It explains how the steps of a workflow and their input forms are written.
+This server publishes skills on how to use these tools: runbook (finding, reading and writing articles), run-workflow (running a workflow process) and create-workflow (writing the steps and input forms of a workflow book). Before creating or updating articles in a workflow book (bookType: workflow), read the create-workflow skill and follow it. If skills from this server are not available to you, call ${state.name}-get-guide with the skill's name instead.
 `
     }
   );
 
   const debugEnabled = !!process.env.RUNBOOK_DEBUG;
 
-  const resourceHandlersInstance = resourceHandlers(state);
   const toolHandlersInstance = toolHandlers(state);
-  const promptHandlersInstance = promptHandlers(state);
+  const server = mcp.server;
 
-  // Resource errors propagate as JSON-RPC errors; unlike tools, resource
-  // results have no isError field to carry them.
-  server.setRequestHandler('resources/list', async () => {
-    return { resources: await resourceHandlersInstance.listResources() };
-  });
-
-  server.setRequestHandler('resources/read', async (request) => {
-    const { uri } = request.params;
-    const content = await resourceHandlersInstance.readResource(uri);
-    return {
-      contents: [
-        {
-          uri,
-          text: content,
-          mimeType: 'application/json'
-        }
-      ]
-    };
-  });
-
-  server.setRequestHandler('resources/templates/list', () => {
-    return resourceHandlersInstance.listResourceTemplates();
-  });
+  registerResources(mcp, state);
+  (await loadSkillCatalog((str) => `${state.name}-${str}`)).attach(mcp);
 
   server.setRequestHandler('tools/list', async () => {
     return {
@@ -125,56 +102,5 @@ Before creating or updating articles in a workflow book (bookType: workflow), ca
     }
   });
 
-  server.setRequestHandler('prompts/list', async () => {
-    return {
-      prompts: Object.entries(promptHandlersInstance).map(([, handler]) => ({
-        name: handler.name,
-        title: handler.title || handler.name,
-        description: handler.description,
-        arguments: handler.arguments
-      }))
-    };
-  });
-
-  server.setRequestHandler('prompts/get', async (request) => {
-    const { name, arguments: args } = request.params;
-    const handler = promptHandlersInstance[name];
-
-    if (!handler) {
-      throw new Error(`Unknown prompt: ${name}`);
-    }
-
-    // Simple template replacement
-    let prompt = handler.prompt;
-
-    if (args) {
-      for (const [key, value] of Object.entries(args)) {
-        const regex = new RegExp(`{{${key}}}`, 'g');
-        prompt = prompt.replace(regex, String(value));
-      }
-
-      // Handle conditional blocks like {{#if runStateUid}}
-      prompt = prompt.replace(
-        /{{#if (\w+)}}([^}]*){{\/if}}/g,
-        (_, condition, content) => {
-          return args[condition] ? content : '';
-        }
-      );
-    }
-
-    return {
-      description: handler.description,
-      messages: [
-        {
-          role: 'user',
-          content: {
-            type: 'text',
-            text: prompt
-          }
-        }
-      ]
-    };
-  });
-
-  return server;
+  return mcp;
 }

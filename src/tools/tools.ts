@@ -42,7 +42,7 @@ import {
   CreateArticleMutationVariables
 } from '../types';
 import { McpState } from '../state';
-import { workflowGuide } from '../guides/workflow';
+import { SKILL_NAMES, skillFilePaths, skillFiles } from '../skills';
 import {
   CallToolResult,
   Tool,
@@ -72,7 +72,7 @@ Markdown format supports:
 }
 
 function getWorkflowGuideNotice(withPrefix: (str: string) => string) {
-  return `If the book is a workflow book (\`bookType: workflow\`), call \`${withPrefix('get-workflow-guide')}\` first: each article is a step of the process, and form fields need the \`:::input\` syntax it describes.`;
+  return `If the book is a workflow book (\`bookType: workflow\`), read the create-workflow skill first (or call \`${withPrefix('get-guide')}\` with \`name: "create-workflow"\`): each article is a step of the process, and form fields need the \`:::input\` syntax it describes.`;
 }
 
 export const toolHandlers = function (
@@ -450,30 +450,54 @@ ${getWorkflowGuideNotice(withPrefix)}${getMarkdownDescription()}`,
       }
     },
 
-    [withPrefix('get-workflow-guide')]: {
-      description: `Get the guide for creating and editing the steps of a workflow book (\`bookType: workflow\`).
-It explains what an article is in a workflow, the \`:::input\` Markdown syntax that turns into form fields, how to change existing steps without breaking their field IDs, and which settings are left to a human.
-Call this before creating or updating any article in a workflow book with \`${withPrefix('create-article')}\` or \`${withPrefix('update-article')}\`.`,
+    [withPrefix('get-guide')]: {
+      description: `Get one of the guides for working with Runbook. They are the same as the skills this server publishes; use this tool when the skills are not available to you.
+- \`runbook\`: finding, reading, creating and updating articles
+- \`run-workflow\`: starting and continuing a workflow process
+- \`create-workflow\`: writing the steps and \`:::input\` form fields of a workflow book. Read it before creating or updating any article in a workflow book with \`${withPrefix('create-article')}\` or \`${withPrefix('update-article')}\`.
+A guide may refer to other files of it by relative path, such as \`references/input-fields.md\`. Read them by passing that path as \`file\`.`,
       inputSchema: {
         type: 'object',
-        properties: {}
+        properties: {
+          name: {
+            type: 'string',
+            enum: SKILL_NAMES,
+            description: 'Name of the guide'
+          },
+          file: {
+            type: 'string',
+            description:
+              'Path of a file of the guide, relative to the guide. Defaults to `SKILL.md`, the guide itself.',
+            default: 'SKILL.md'
+          }
+        },
+        required: ['name']
       },
       annotations: {
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
         readOnlyHint: true,
-        title: 'Get Workflow Guide'
+        title: 'Get Guide'
       },
-      handler: async () => {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: workflowGuide(withPrefix)
-            }
-          ]
-        };
+      handler: async ({ name, file }: { name: string; file?: string }) => {
+        const path = file || 'SKILL.md';
+        const text = skillFiles(withPrefix)[`${name}/${path}`];
+        if (text === undefined) {
+          const known = SKILL_NAMES.includes(name);
+          return {
+            content: [
+              {
+                type: 'text',
+                text: known
+                  ? `No file ${path} in guide ${name}. Its files are: ${skillFilePaths(name).join(', ')}`
+                  : `Unknown guide: ${name}. Guides are: ${SKILL_NAMES.join(', ')}`
+              }
+            ],
+            isError: true
+          };
+        }
+        return { content: [{ type: 'text', text }] };
       }
     },
 
