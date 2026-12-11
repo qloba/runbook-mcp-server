@@ -9,7 +9,9 @@ describe('nullableOptionalArguments', () => {
         name: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
         orderBy: { type: 'string', enum: ['name', 'createdAt'] },
-        description: { type: ['string', 'null'] }
+        description: { type: ['string', 'null'] },
+        message: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        limit: { anyOf: [{ type: 'integer' }, { type: 'string' }] }
       },
       required: ['bookUid']
     });
@@ -19,7 +21,11 @@ describe('nullableOptionalArguments', () => {
       name: { type: ['string', 'null'] },
       tags: { type: ['array', 'null'], items: { type: 'string' } },
       orderBy: { type: ['string', 'null'], enum: ['name', 'createdAt', null] },
-      description: { type: ['string', 'null'] }
+      description: { type: ['string', 'null'] },
+      message: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      limit: {
+        anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }]
+      }
     });
     expect(schema.required).toEqual(['bookUid']);
   });
