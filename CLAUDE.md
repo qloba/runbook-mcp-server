@@ -87,6 +87,14 @@ Tests connect a real MCP `Client` to `buildServer()` through `src/__test__/helpe
 
 `pnpm smoke` (after `pnpm build`) runs `scripts/smoke.mjs`, which spawns `dist/index.js` through the MCP Inspector CLI in both eras without reaching the Runbook API.
 
+To try the server by hand in the MCP Inspector UI, run `pnpm inspector`. It builds and spawns `dist/index.js` with `NODE_TLS_REJECT_UNAUTHORIZED=0`, so it can connect to a local Runbook with a self-signed certificate. Pass the connection settings as `-e` flags:
+
+```bash
+pnpm inspector -e RUNBOOK_BASE_URL=https://localhost:3000 -e RUNBOOK_API_TOKEN=xxxx
+```
+
+The Inspector gives the server only the variables passed with `-e`, which must follow the server command (the script puts them there). Command line arguments such as `--base-url` do not reach the server.
+
 ## Commit Messages and Pull Requests
 
 Write commit messages and pull request titles in English, even when the conversation or the issue is in Japanese. Keep the issue reference in a commit subject, such as `Validate tool arguments against inputSchema #34`.

@@ -16,7 +16,8 @@
     "test": "pnpm build && pnpm unit",
     "build:mcpb": "node scripts/build-mcpb.mjs",
     "package:mcpb": "pnpm build && pnpm build:mcpb",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "inspector": "pnpm build && npx @modelcontextprotocol/inspector@2.9.0 node dist/index.js -e NODE_TLS_REJECT_UNAUTHORIZED=0"
   },
   "repository": {
     "type": "git",
