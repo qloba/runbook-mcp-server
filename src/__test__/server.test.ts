@@ -63,7 +63,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
       const serverInfo = result._meta?.['io.modelcontextprotocol/serverInfo'];
 
       if (era === 'modern') {
-        expect(serverInfo).toEqual({ name: 'Runbook', version: '1.11.0' });
+        expect(serverInfo).toEqual({ name: 'Runbook', version: '1.11.1' });
       } else {
         expect(serverInfo).toBeUndefined();
       }
