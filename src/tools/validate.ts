@@ -32,6 +32,12 @@ export function nullableOptionalArguments(
 }
 
 function withNull(property: PropertySchema): PropertySchema {
+  if (Array.isArray(property.anyOf)) {
+    const anyOf = property.anyOf as PropertySchema[];
+    return anyOf.some((branch) => branch.type === 'null')
+      ? property
+      : { ...property, anyOf: [...anyOf, { type: 'null' }] };
+  }
   const result = { ...property };
   const type = property.type;
   if (typeof type === 'string' && type !== 'null') {

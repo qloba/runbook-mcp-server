@@ -902,12 +902,12 @@ Changing \`pathname\` changes the URLs of the book and its articles; ask the use
               'Path of the book in its URL: 3 to 32 characters of letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit.'
           },
           description: {
-            type: ['string', 'null'],
+            anyOf: [{ type: 'string' }, { type: 'null' }],
             description:
               'Description of the book, up to 200 characters. `null` removes it.'
           },
           finishMessage: {
-            type: ['string', 'null'],
+            anyOf: [{ type: 'string' }, { type: 'null' }],
             description:
               'Workflow books only: the message shown when a process is completed, up to 2000 characters. `null` removes it, and the default message is shown.'
           },

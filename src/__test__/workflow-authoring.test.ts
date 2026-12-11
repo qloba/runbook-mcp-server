@@ -235,8 +235,13 @@ describe.each(ERAS)('%s era', (era: Era) => {
       const tool = tools.find((t) => t.name === 'runbook-update-book');
       const properties = tool?.inputSchema.properties as Record<string, any>;
 
-      expect(properties.description.type).toEqual(['string', 'null']);
-      expect(properties.finishMessage.type).toEqual(['string', 'null']);
+      // anyOf rather than a type array, which some clients reject
+      const nullable = { anyOf: [{ type: 'string' }, { type: 'null' }] };
+      expect(properties.description).toMatchObject(nullable);
+      expect(properties.finishMessage).toMatchObject(nullable);
+      for (const property of Object.values(properties)) {
+        expect(Array.isArray(property.type)).toBe(false);
+      }
       expect(properties.name.type).toBe('string');
     });
   });
