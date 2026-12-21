@@ -20,7 +20,8 @@
     "moduleResolution": "nodenext",
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
-    "declaration": true
+    "declaration": true,
+    "isolatedModules": true
   },
   "include": [
     "src/**/*.ts"
