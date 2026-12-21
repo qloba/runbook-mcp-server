@@ -1266,7 +1266,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
     },
 
     [withPrefix('list-my-processes')]: {
-      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set). To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
+      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set) and those whose steps are all done and that wait for the user to confirm and complete them (\`readyToFinish\` is true; complete them with \`${withPrefix('finish-process')}\`). To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -1318,6 +1318,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
             createdAt: runState.createdAt,
             completedAt: runState.completedAt,
             rejectedAt: runState.rejectedAt,
+            readyToFinish: runState.readyToFinish,
             currentArticle: runState.currentArticle
               ? {
                   uid: runState.currentArticle.uid,
@@ -1421,6 +1422,28 @@ Use it to check that field names are unique in the workflow, that no step asks a
           } else {
             if (data.node.currentArticle) {
               articleUid = data.node.currentArticle.uid;
+            } else if (
+              data.node.readyToFinish &&
+              data.node.status !== 'completed'
+            ) {
+              return jsonResult({
+                uid: book.uid,
+                name: book.name,
+                workspace: {
+                  uid: book.workspace.uid,
+                  name: book.workspace.name
+                },
+                runState: {
+                  uid: runState.uid,
+                  status: runState.status,
+                  readyToFinish: true,
+                  processedArticles: runState.processedArticles,
+                  rejectedAt: runState.rejectedAt,
+                  comments: runState.comments
+                },
+                currentArticle: null,
+                message: `All the steps of this process are done, and it is waiting for confirmation before it is completed. Show the user the entered values in processedArticles, and once they confirm, complete it with \`${withPrefix('finish-process')}\`. Only the user who started the process can complete it.`
+              });
             } else {
               const text = `Run state with UID ${targetRunStateUid} may have been completed. No current article found.`;
               return {
@@ -1484,7 +1507,11 @@ Use it to check that field names are unique in the workflow, that no step asks a
                         processedArticles: runState.processedArticles,
                         rejectedAt: runState.rejectedAt,
                         comments: runState.comments,
-                        canReject: runState.canReject
+                        // canReject is computed for the process's current
+                        // step, which may differ from the step returned here.
+                        canReject:
+                          runState.canReject &&
+                          runState.currentArticle?.uid === article.uid
                       }
                     : null,
                   currentArticle: {
@@ -1643,7 +1670,7 @@ Only input elements with type="checkbox" can use string[] type.
         }
         let message = null;
         if (article && article.hasAssignees && !article.isAssigned) {
-          message = `The article with UID ${articleUid} has assignees, but you are not assigned to it. Please assign yourself to the article to continue.`;
+          message = `The step was submitted. The next step "${article.name}" (UID ${article.uid}) is assigned to someone else, so the process now waits for its assignee to act. You cannot continue it.`;
           article = null;
         }
         if (runState.readyToFinish) {
@@ -1694,7 +1721,7 @@ Only input elements with type="checkbox" can use string[] type.
     },
 
     [withPrefix('reject-process')]: {
-      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. The process goes back to the step where the previous handler took over. Only an assignee of the current step can reject it: check \`canReject\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the one it goes back to onward become unprocessed again; the values already entered are kept. Confirm the reason with the user before calling it.`,
+      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. The process goes back to the step where the previous handler took over. Only an assignee of the current step can reject it: check \`canReject\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the one it goes back to onward become unprocessed again and have to be submitted again in order. Their values stay in \`processedArticles\` until then, but submitting a step replaces all its values, so each of them must be submitted with all its fields, not only the corrected ones. Confirm the reason with the user before calling it.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -1758,6 +1785,55 @@ Only input elements with type="checkbox" can use string[] type.
         return jsonResult({
           runState: result.runState,
           comment: result.comment
+        });
+      }
+    },
+
+    [withPrefix('finish-process')]: {
+      description: `Complete a Runbook workflow process whose steps are all done and that is waiting for confirmation (\`readyToFinish\` is true in \`${withPrefix('get-process')}\` or \`${withPrefix('list-my-processes')}\`). Only the user who started the process can complete it. Show the user the entered values and confirm with them before calling it. It returns the finish message of the workflow.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          runStateUid: {
+            type: 'string',
+            description: "ID of the run state. It always starts with 'rs_'."
+          }
+        },
+        required: ['runStateUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Finish Process'
+      },
+      handler: async ({ runStateUid }: { runStateUid: string }) => {
+        const data: FinishProcessMutation = await runbook.graphql<
+          any,
+          FinishProcessMutation,
+          FinishProcessMutationVariables
+        >({
+          query: finishProcessQuery,
+          variables: { uid: runStateUid }
+        });
+        const result = data.finishProcess;
+        if (!result.success) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Error: ${JSON.stringify(result.errors ?? [])}\nSome steps may not be done yet. Call \`${withPrefix('get-process')}\` to read the current step.`
+              }
+            ],
+            isError: true
+          };
+        }
+        return jsonResult({
+          runState: result.runState
+            ? { uid: result.runState.uid, status: result.runState.status }
+            : null,
+          message: result.finishMessage
         });
       }
     },

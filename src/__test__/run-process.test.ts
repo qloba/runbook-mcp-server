@@ -204,7 +204,9 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       const body = parseText(result);
       expect(body.nextArticle).toBeNull();
-      expect(body.message).toMatch(/you are not assigned to it/);
+      expect(body.message).toBe(
+        'The step was submitted. The next step "Step 2" (UID ar_next) is assigned to someone else, so the process now waits for its assignee to act. You cannot continue it.'
+      );
     });
 
     it('keeps the next article when the user is an assignee', async () => {
@@ -331,6 +333,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
       createdAt: '2026-10-01T00:00:00Z',
       completedAt: null as string | null,
       rejectedAt: '2026-10-02T00:00:00Z',
+      readyToFinish: false,
       currentArticle: { uid: 'ar_2', name: 'Step 2', extra: true },
       book: { uid: 'bk_flow', name: 'Onboarding', extra: true },
       extra: true
@@ -362,6 +365,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
           createdAt: '2026-10-01T00:00:00Z',
           completedAt: null,
           rejectedAt: '2026-10-02T00:00:00Z',
+          readyToFinish: false,
           currentArticle: { uid: 'ar_2', name: 'Step 2' },
           book: { uid: 'bk_flow', name: 'Onboarding' }
         }
@@ -512,6 +516,66 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       expect(result.isError).toBe(true);
       expect(runbook.graphql).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('finish-process', () => {
+    const TOOL = 'runbook-finish-process';
+
+    it('is listed as a write tool that needs a run state', async () => {
+      const { tools } = await conn.client.listTools();
+      const tool = tools.find((t) => t.name === TOOL);
+      expect(tool?.inputSchema.required).toEqual(['runStateUid']);
+      expect(tool?.annotations?.readOnlyHint).toBe(false);
+    });
+
+    it('finishes the process and returns the finish message', async () => {
+      respondToGraphql(runbook, {
+        [finishProcessQuery]: {
+          finishProcess: {
+            runState: {
+              uid: 'rs_1',
+              status: 'completed',
+              readyToFinish: false,
+              createdAt: '2026-10-01T00:00:00Z',
+              completedAt: '2026-10-03T00:00:00Z'
+            },
+            finishMessage: 'All done',
+            success: true,
+            errors: []
+          }
+        }
+      });
+
+      const result = await callTool(conn.client, TOOL, { runStateUid: 'rs_1' });
+
+      expect(variablesOf(runbook, finishProcessQuery)).toEqual([
+        { uid: 'rs_1' }
+      ]);
+      expect(result.isError).toBeFalsy();
+      expect(parseText(result)).toEqual({
+        runState: { uid: 'rs_1', status: 'completed' },
+        message: 'All done'
+      });
+    });
+
+    it('returns the errors when some steps are not done', async () => {
+      respondToGraphql(runbook, {
+        [finishProcessQuery]: {
+          finishProcess: {
+            runState: null,
+            finishMessage: null,
+            success: false,
+            errors: [{ attribute: 'base', message: 'Uncompleted tasks exist' }]
+          }
+        }
+      });
+
+      const result = await callTool(conn.client, TOOL, { runStateUid: 'rs_1' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(/Uncompleted tasks exist/);
+      expect(result.content[0].text).toMatch(/runbook-get-process/);
     });
   });
 

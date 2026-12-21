@@ -38,6 +38,7 @@ const EXPECTED_TOOLS = [
   'get-process',
   'run-process',
   'reject-process',
+  'finish-process',
   'upload-run-state-file'
 ];
 

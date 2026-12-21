@@ -116,13 +116,13 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
   - Get a list of in-progress Runbook workflow processes (run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
   - No inputs.
 - **`list-my-processes`**
-  - List the Runbook workflow processes (run states) that the current user started, newest first, each with its run state UID, status, dates, current step, the book it belongs to, and `rejectedAt` when it was rejected back to an earlier step.
+  - List the Runbook workflow processes (run states) that the current user started, newest first, each with its run state UID, status, dates, current step, the book it belongs to, `rejectedAt` when it was rejected back to an earlier step, and `readyToFinish` when all its steps are done and it waits for confirmation.
   - Optional inputs:
     - `status` (string): `in_progress` or `completed`. Default: in_progress.
     - `limit` (number): Number of processes to retrieve. Default: 20.
     - `offset` (number): Number of processes to skip.
 - **`get-process`**
-  - Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before `run-process`.
+  - Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before `run-process`. When all the steps are done and the process waits for confirmation, it returns `currentArticle: null` and `runState.readyToFinish: true`.
   - Required inputs:
     - `bookUid` (string): ID of the book. It always starts with 'bk_'. The book type must be 'workflow'.
   - Optional inputs:
@@ -141,6 +141,10 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'.
     - `articleUid` (string): ID of the current step. It always starts with 'ar_'.
     - `comment` (string): Why the process is rejected. Up to 5000 characters.
+- **`finish-process`**
+  - Complete a workflow process whose steps are all done and that waits for confirmation (`readyToFinish`). Only the user who started the process can complete it. Returns the workflow's finish message.
+  - Required inputs:
+    - `runStateUid` (string): ID of the run state. It always starts with 'rs_'.
 
 ### Skills
 
@@ -149,7 +153,7 @@ The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Sk
 - **`runbook`** (`skill://runbook/SKILL.md`)
   - Finding books, searching and reading articles (including what to do when a search finds nothing), and creating and updating articles.
 - **`run-workflow`** (`skill://run-workflow/SKILL.md`)
-  - Starting and continuing a workflow process: finding the user's pending processes and their own requests, reading the current step with `get-process`, filling in `propertyValues`, uploading files, following `run-process` to the next step, and rejecting a process back to an earlier step.
+  - Starting and continuing a workflow process: finding the user's pending processes and their own requests, reading the current step with `get-process`, filling in `propertyValues`, uploading files, following `run-process` to the next step, rejecting a process back to an earlier step, and completing a process that waits for confirmation.
 - **`create-workflow`** (`skill://create-workflow/SKILL.md`)
   - Building a workflow book: creating the book after the user confirms it, grouping and ordering the steps in folders, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, how to verify the fields, and which settings (conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
 

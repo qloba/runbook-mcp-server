@@ -186,6 +186,63 @@ describe.each(ERAS)('%s era', (era: Era) => {
         });
       });
 
+      it('does not report canReject for a step other than the current one', async () => {
+        respondWith(runbook, {
+          [getRunStateQuery]: {
+            node: {
+              ...runState,
+              assignedArticle: { uid: 'ar_assigned', processed: false },
+              rejectedAt: null,
+              comments: [],
+              canReject: true
+            }
+          }
+        });
+
+        const result = await callTool(conn.client, TOOL, {
+          bookUid: 'bk_flow',
+          runStateUid: 'rs_1'
+        });
+
+        const body = parseText(result);
+        expect(body.currentArticle.uid).toBe('ar_assigned');
+        expect(body.runState.canReject).toBe(false);
+      });
+
+      it('reports a run state waiting for confirmation', async () => {
+        respondWith(runbook, {
+          [getRunStateQuery]: {
+            node: {
+              ...runState,
+              status: 'in_progress',
+              readyToFinish: true,
+              currentArticle: null,
+              rejectedAt: null,
+              comments: [],
+              canReject: false
+            }
+          }
+        });
+
+        const result = await callTool(conn.client, TOOL, {
+          bookUid: 'bk_flow',
+          runStateUid: 'rs_1'
+        });
+
+        expect(variablesOf(runbook, getArticleWithPropertiesQuery)).toEqual([]);
+        const body = parseText(result);
+        expect(body.currentArticle).toBeNull();
+        expect(body.runState).toEqual({
+          uid: 'rs_1',
+          status: 'in_progress',
+          readyToFinish: true,
+          processedArticles: [{ uid: 'ar_initial' }],
+          rejectedAt: null,
+          comments: []
+        });
+        expect(body.message).toMatch(/runbook-finish-process/);
+      });
+
       it('prefers an unprocessed assigned article', async () => {
         respondWith(runbook, {
           [getRunStateQuery]: {

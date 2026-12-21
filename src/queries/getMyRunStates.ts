@@ -12,6 +12,7 @@ query GetMyRunStates(
           createdAt
           completedAt
           rejectedAt
+          readyToFinish
           currentArticle {
             uid
             name
