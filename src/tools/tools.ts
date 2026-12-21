@@ -101,6 +101,22 @@ function getWorkflowGuideNotice(withPrefix: (str: string) => string) {
   return `If the book is a workflow book (\`bookType: workflow\`), read the create-workflow skill first (or call \`${withPrefix('get-guide')}\` with \`name: "create-workflow"\`): each article is a step of the process, and form fields need the \`:::input\` syntax it describes.`;
 }
 
+/**
+ * Whether the user who started a process has to act next on it: it waits for
+ * their confirmation, or its current step has no assignees (such a step is
+ * processed by the user who started the process). A step with assignees is
+ * found with list-assigned-processes, even when the user is one of them.
+ */
+function isMyTurn(
+  runState: GetMyRunStatesQuery['loginUser']['runStates']['nodes'][number]
+): boolean {
+  if (runState.status === 'completed') return false;
+  if (runState.readyToFinish) return true;
+  const article = runState.currentArticle;
+  if (!article) return false;
+  return !article.hasAssignees;
+}
+
 function jsonResult(value: unknown): CallToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(value, null, 2) }]
@@ -1266,7 +1282,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
     },
 
     [withPrefix('list-my-processes')]: {
-      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set) and those whose steps are all done and that wait for the user to confirm and complete them (\`readyToFinish\` is true; complete them with \`${withPrefix('finish-process')}\`). To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
+      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set) and those whose steps are all done and that wait for the user to confirm and complete them (\`readyToFinish\` is true; complete them with \`${withPrefix('finish-process')}\`). \`isMyTurn\` is true when the user has to act next as the one who started it: the current step has no assignees, or the process waits for their confirmation. When it is false, the process waits for the assignees of its current step, such as an approver. To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -1319,6 +1335,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
             completedAt: runState.completedAt,
             rejectedAt: runState.rejectedAt,
             readyToFinish: runState.readyToFinish,
+            isMyTurn: isMyTurn(runState),
             currentArticle: runState.currentArticle
               ? {
                   uid: runState.currentArticle.uid,

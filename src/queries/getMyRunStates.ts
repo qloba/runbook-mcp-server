@@ -16,6 +16,7 @@ query GetMyRunStates(
           currentArticle {
             uid
             name
+            hasAssignees
           }
           book {
             uid

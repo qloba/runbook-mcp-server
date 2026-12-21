@@ -11,7 +11,7 @@ Running a process has real effects: values are saved for others to see, the next
 ## 1. Find the process
 
 - **The user's pending work** ("my tasks", "what is waiting for me", 「自分の担当」): call \`${withPrefix('list-assigned-processes')}\`. It returns the processes in progress that are assigned to the user, with their \`rs_\` IDs and books.
-- **The user's own requests** ("my applications", "how is my request going", 「自分の申請」, 「差し戻された申請」): call \`${withPrefix('list-my-processes')}\`. It returns the processes the user started that are still in progress, with their current step. \`rejectedAt\` is set on those rejected back to an earlier step, and \`readyToFinish\` is true on those waiting for the user to confirm and complete them (see 6).
+- **The user's own requests** ("my applications", "how is my request going", 「自分の申請」, 「差し戻された申請」): call \`${withPrefix('list-my-processes')}\`. It returns the processes the user started that are still in progress, with their current step. \`rejectedAt\` is set on those rejected back to an earlier step, and \`readyToFinish\` is true on those waiting for the user to confirm and complete them (see 6). \`isMyTurn\` tells whether the user has to act next as the one who started it; when it is false, the process waits for the assignees of \`currentArticle\`, such as an approver. Steps the user handles as an assignee are found with \`${withPrefix('list-assigned-processes')}\`.
 - **A new process**: find the workflow book's \`bk_\` ID with \`${withPrefix('list-books')}\` (look for \`bookType: workflow\`).
 - **A URL**: pass a \`/procs/…\` URL the user pasted to \`${withPrefix('get-process')}\` as \`bookUid\`. If it carries \`?run_state=rs_…\`, that process is used.
 

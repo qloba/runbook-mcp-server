@@ -116,7 +116,7 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
   - Get a list of in-progress Runbook workflow processes (run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
   - No inputs.
 - **`list-my-processes`**
-  - List the Runbook workflow processes (run states) that the current user started, newest first, each with its run state UID, status, dates, current step, the book it belongs to, `rejectedAt` when it was rejected back to an earlier step, and `readyToFinish` when all its steps are done and it waits for confirmation.
+  - List the Runbook workflow processes (run states) that the current user started, newest first, each with its run state UID, status, dates, current step, the book it belongs to, `rejectedAt` when it was rejected back to an earlier step, `readyToFinish` when all its steps are done and it waits for confirmation, and `isMyTurn`, which tells whether the user has to act next as the one who started it (the current step has no assignees, or it waits for confirmation).
   - Optional inputs:
     - `status` (string): `in_progress` or `completed`. Default: in_progress.
     - `limit` (number): Number of processes to retrieve. Default: 20.

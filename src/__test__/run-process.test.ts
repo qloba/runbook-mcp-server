@@ -334,7 +334,12 @@ describe.each(ERAS)('%s era', (era: Era) => {
       completedAt: null as string | null,
       rejectedAt: '2026-10-02T00:00:00Z',
       readyToFinish: false,
-      currentArticle: { uid: 'ar_2', name: 'Step 2', extra: true },
+      currentArticle: {
+        uid: 'ar_2',
+        name: 'Step 2',
+        hasAssignees: false,
+        extra: true
+      },
       book: { uid: 'bk_flow', name: 'Onboarding', extra: true },
       extra: true
     };
@@ -366,6 +371,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
           completedAt: null,
           rejectedAt: '2026-10-02T00:00:00Z',
           readyToFinish: false,
+          isMyTurn: true,
           currentArticle: { uid: 'ar_2', name: 'Step 2' },
           book: { uid: 'bk_flow', name: 'Onboarding' }
         }
@@ -400,8 +406,41 @@ describe.each(ERAS)('%s era', (era: Era) => {
       expect(variablesOf(runbook, getMyRunStatesQuery)).toEqual([
         { status: 'completed', first: 5, offset: 10 }
       ]);
-      expect(parseText(result)[0].currentArticle).toBeNull();
+      const body = parseText(result);
+      expect(body[0].currentArticle).toBeNull();
+      expect(body[0].isMyTurn).toBe(false);
     });
+
+    it.each([
+      ['a step without assignees', false, false, true],
+      ['a step with assignees', true, false, false],
+      ['a process waiting for confirmation', false, true, true]
+    ])(
+      'tells whether it is the turn of the user at %s',
+      async (_, hasAssignees, readyToFinish, expected) => {
+        respondToGraphql(runbook, {
+          [getMyRunStatesQuery]: {
+            loginUser: {
+              runStates: {
+                nodes: [
+                  {
+                    ...node,
+                    readyToFinish,
+                    currentArticle: readyToFinish
+                      ? null
+                      : { ...node.currentArticle, hasAssignees }
+                  }
+                ]
+              }
+            }
+          }
+        });
+
+        const result = await callTool(conn.client, TOOL, {});
+
+        expect(parseText(result)[0].isMyTurn).toBe(expected);
+      }
+    );
 
     it('rejects an unknown status', async () => {
       const result = await callTool(conn.client, TOOL, { status: 'canceled' });

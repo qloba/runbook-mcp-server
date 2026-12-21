@@ -280,7 +280,7 @@ export type GetMyRunStatesQuery = {
         completedAt: string | null;
         rejectedAt: string | null;
         readyToFinish: boolean;
-        currentArticle: ArticleRef | null;
+        currentArticle: (ArticleRef & { hasAssignees: boolean }) | null;
         book: ArticleRef;
       }>;
     };
