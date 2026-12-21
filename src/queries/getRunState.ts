@@ -34,6 +34,32 @@ export default `
           name
           processed
         }
+        rejectedAt
+        comments {
+          uid
+          body
+          user {
+            name
+          }
+          article {
+            uid
+            name
+          }
+          targetArticle {
+            uid
+            name
+          }
+          createdAt
+        }
+        canReject
+        rejectableArticles {
+          uid
+          name
+        }
+        defaultRejectArticle {
+          uid
+          name
+        }
         book {
           ...Book
         }

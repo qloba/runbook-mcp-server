@@ -77,7 +77,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
 
       const { tools } = await conn.client.listTools();
 
-      expect(tools).toHaveLength(20);
+      expect(tools).toHaveLength(22);
       expect(tools.every((t) => t.name.startsWith('other-'))).toBe(true);
       // Cross references in descriptions follow the prefix too
       const search = tools.find((t) => t.name === 'other-search-articles');
@@ -114,6 +114,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
         'runbook-create-folder',
         'runbook-move-article',
         'runbook-order-articles',
+        'runbook-reject-process',
         'runbook-run-process',
         'runbook-update-article',
         'runbook-update-book',

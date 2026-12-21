@@ -18,6 +18,8 @@ import getFolderQuery from '../queries/getFolder';
 import updateRunStateQuery from '../queries/updateRunState';
 import finishProcessQuery from '../queries/finishProcess';
 import getAssignedRunStatesQuery from '../queries/getAssignedRunStates';
+import getMyRunStatesQuery from '../queries/getMyRunStates';
+import rejectRunStateQuery from '../queries/rejectRunState';
 import getWorkspacesQuery from '../queries/getWorkspaces';
 import createBookQuery from '../queries/createBook';
 import updateBookQuery from '../queries/updateBook';
@@ -27,7 +29,6 @@ import moveArticleQuery from '../queries/moveArticle';
 import getBookPropertiesQuery from '../queries/getBookProperties';
 import {
   Book,
-  RunState,
   GetBookQuery,
   GetBookByPathQuery,
   GetArticleQuery,
@@ -35,6 +36,9 @@ import {
   GetArticleWithPropertiesQuery,
   GetRunStateQuery,
   GetAssignedRunStatesQuery,
+  GetMyRunStatesQuery,
+  RejectRunStateMutation,
+  RejectRunStateMutationVariables,
   GetFolderQuery,
   UpdateRunStateMutation,
   UpdateRunStateMutationVariables,
@@ -1261,6 +1265,71 @@ Use it to check that field names are unique in the workflow, that no step asks a
       }
     },
 
+    [withPrefix('list-my-processes')]: {
+      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set). To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          status: {
+            type: 'string',
+            enum: ['in_progress', 'completed'],
+            description: 'Status of the processes to list',
+            default: 'in_progress'
+          },
+          limit: {
+            type: 'number',
+            description: 'Number of processes to retrieve',
+            default: 20
+          },
+          offset: {
+            type: 'number',
+            description: 'Number of processes to skip'
+          }
+        }
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: 'List My Processes'
+      },
+      handler: async ({
+        status,
+        limit,
+        offset
+      }: {
+        status?: string | null;
+        limit?: number | null;
+        offset?: number | null;
+      }) => {
+        const data: GetMyRunStatesQuery = await runbook.graphql({
+          query: getMyRunStatesQuery,
+          variables: {
+            status: status ?? 'in_progress',
+            first: limit ?? 20,
+            offset: offset ?? null
+          }
+        });
+        return jsonResult(
+          data.loginUser.runStates.nodes.map((runState) => ({
+            uid: runState.uid,
+            status: runState.status,
+            createdAt: runState.createdAt,
+            completedAt: runState.completedAt,
+            rejectedAt: runState.rejectedAt,
+            currentArticle: runState.currentArticle
+              ? {
+                  uid: runState.currentArticle.uid,
+                  name: runState.currentArticle.name
+                }
+              : null,
+            book: { uid: runState.book.uid, name: runState.book.name }
+          }))
+        );
+      }
+    },
+
     [withPrefix('get-process')]: {
       description:
         'Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before run-process',
@@ -1296,7 +1365,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
       }) => {
         let book: Book | null;
         let articleUid: string | null;
-        let runState: RunState | null = null;
+        let runState: GetRunStateQuery['node'] | null = null;
 
         // Check if the input is a URL or a book UID
         const isUrl = bookUid.startsWith('https://');
@@ -1412,7 +1481,12 @@ Use it to check that field names are unique in the workflow, that no step asks a
                     ? {
                         uid: runState.uid,
                         status: runState.status,
-                        processedArticles: runState.processedArticles
+                        processedArticles: runState.processedArticles,
+                        rejectedAt: runState.rejectedAt,
+                        comments: runState.comments,
+                        canReject: runState.canReject,
+                        rejectableArticles: runState.rejectableArticles,
+                        defaultRejectArticle: runState.defaultRejectArticle
                       }
                     : null,
                   currentArticle: {
@@ -1618,6 +1692,85 @@ Only input elements with type="checkbox" can use string[] type.
             }
           ]
         };
+      }
+    },
+
+    [withPrefix('reject-process')]: {
+      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. Only an assignee of the current step can reject it: check \`canReject\`, \`rejectableArticles\` and \`defaultRejectArticle\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the target onward become unprocessed again; the values already entered are kept. Confirm the reason and the target step with the user before calling it.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          runStateUid: {
+            type: 'string',
+            description: "ID of the run state. It always starts with 'rs_'."
+          },
+          articleUid: {
+            type: 'string',
+            description: `ID of the current step of the process, the \`currentArticle.uid\` that \`${withPrefix('get-process')}\` returns. It always starts with 'ar_'.`
+          },
+          comment: {
+            type: 'string',
+            description:
+              'Why the process is rejected, shown to the person who has to redo the step. Up to 5000 characters.'
+          },
+          targetArticleUid: {
+            type: 'string',
+            description:
+              "ID of the step to reject the process to, one of the `rejectableArticles`. It always starts with 'ar_'. If omitted, the process goes back to the `defaultRejectArticle`, the step where the previous handler took over."
+          }
+        },
+        required: ['runStateUid', 'articleUid', 'comment']
+      },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Reject Process'
+      },
+      handler: async ({
+        runStateUid,
+        articleUid,
+        comment,
+        targetArticleUid
+      }: {
+        runStateUid: string;
+        articleUid: string;
+        comment: string;
+        targetArticleUid?: string | null;
+      }) => {
+        const variables: RejectRunStateMutationVariables = {
+          uid: runStateUid,
+          articleUid,
+          comment
+        };
+        if (targetArticleUid != null) {
+          variables.targetArticleUid = targetArticleUid;
+        }
+        const data: RejectRunStateMutation = await runbook.graphql<
+          any,
+          RejectRunStateMutation,
+          RejectRunStateMutationVariables
+        >({
+          query: rejectRunStateQuery,
+          variables
+        });
+        const result = data.rejectRunState;
+        if (!result.success) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Error: ${JSON.stringify(result.errors ?? [])}\nThe process may have moved on since it was read. Call \`${withPrefix('get-process')}\` again to read its current state before retrying.`
+              }
+            ],
+            isError: true
+          };
+        }
+        return jsonResult({
+          runState: result.runState,
+          comment: result.comment
+        });
       }
     },
 

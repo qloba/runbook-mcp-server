@@ -151,6 +151,45 @@ describe.each(ERAS)('%s era', (era: Era) => {
         expect(body.currentArticle.uid).toBe('ar_current');
       });
 
+      it('returns the rejection state of the run state', async () => {
+        const comment = {
+          uid: 'cm_1',
+          body: 'Fix the amount',
+          user: { name: 'Bob' },
+          article: { uid: 'ar_current', name: 'Approve' },
+          targetArticle: { uid: 'ar_initial', name: 'Apply' },
+          createdAt: '2026-10-02T00:00:00Z'
+        };
+        respondWith(runbook, {
+          [getRunStateQuery]: {
+            node: {
+              ...runState,
+              rejectedAt: '2026-10-02T00:00:00Z',
+              comments: [comment],
+              canReject: true,
+              rejectableArticles: [{ uid: 'ar_initial', name: 'Apply' }],
+              defaultRejectArticle: { uid: 'ar_initial', name: 'Apply' }
+            }
+          }
+        });
+
+        const result = await callTool(conn.client, TOOL, {
+          bookUid: 'bk_flow',
+          runStateUid: 'rs_1'
+        });
+
+        expect(parseText(result).runState).toEqual({
+          uid: 'rs_1',
+          status: 'running',
+          processedArticles: [{ uid: 'ar_initial' }],
+          rejectedAt: '2026-10-02T00:00:00Z',
+          comments: [comment],
+          canReject: true,
+          rejectableArticles: [{ uid: 'ar_initial', name: 'Apply' }],
+          defaultRejectArticle: { uid: 'ar_initial', name: 'Apply' }
+        });
+      });
+
       it('prefers an unprocessed assigned article', async () => {
         respondWith(runbook, {
           [getRunStateQuery]: {

@@ -115,6 +115,12 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
 - **`list-assigned-processes`**
   - Get a list of in-progress Runbook workflow processes (run states) assigned to the current user that are not yet processed. Returns up to 20 results, each including the run state UID (starts with 'rs_'), status, creation date, and the book it belongs to. Use the returned `book.uid` and run state `uid` with `get-process` to read the process details.
   - No inputs.
+- **`list-my-processes`**
+  - List the Runbook workflow processes (run states) that the current user started, newest first, each with its run state UID, status, dates, current step, the book it belongs to, and `rejectedAt` when it was rejected back to an earlier step.
+  - Optional inputs:
+    - `status` (string): `in_progress` or `completed`. Default: in_progress.
+    - `limit` (number): Number of processes to retrieve. Default: 20.
+    - `offset` (number): Number of processes to skip.
 - **`get-process`**
   - Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before `run-process`.
   - Required inputs:
@@ -129,6 +135,14 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
   - Optional inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, a new process will be created.
     - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body. Only input elements with type="checkbox" can use string[] type.
+- **`reject-process`**
+  - Reject a workflow process from its current step back to an earlier step, with a comment. Only an assignee of the current step can reject it. `get-process` returns `canReject`, `rejectableArticles`, `defaultRejectArticle`, `rejectedAt` and the rejection history (`comments`) in its `runState`.
+  - Required inputs:
+    - `runStateUid` (string): ID of the run state. It always starts with 'rs_'.
+    - `articleUid` (string): ID of the current step. It always starts with 'ar_'.
+    - `comment` (string): Why the process is rejected. Up to 5000 characters.
+  - Optional inputs:
+    - `targetArticleUid` (string): ID of the step to reject the process to. If omitted, the process goes back to the step where the previous handler took over.
 
 ### Skills
 
@@ -137,7 +151,7 @@ The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Sk
 - **`runbook`** (`skill://runbook/SKILL.md`)
   - Finding books, searching and reading articles (including what to do when a search finds nothing), and creating and updating articles.
 - **`run-workflow`** (`skill://run-workflow/SKILL.md`)
-  - Starting and continuing a workflow process: finding the user's pending processes, reading the current step with `get-process`, filling in `propertyValues`, uploading files, and following `run-process` to the next step.
+  - Starting and continuing a workflow process: finding the user's pending processes and their own requests, reading the current step with `get-process`, filling in `propertyValues`, uploading files, following `run-process` to the next step, and rejecting a process back to an earlier step.
 - **`create-workflow`** (`skill://create-workflow/SKILL.md`)
   - Building a workflow book: creating the book after the user confirms it, grouping and ordering the steps in folders, how `:::input` blocks in the Markdown body become form fields, how to change existing steps without breaking their field IDs, how to verify the fields, and which settings (conditional branching, assignees, workflow actions) are left to a human in the web UI. The field types, attributes and an example step are in `references/input-fields.md`.
 
