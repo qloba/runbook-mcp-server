@@ -180,6 +180,29 @@ describe.each(ERAS)('%s era', (era: Era) => {
           'The assigned process has been completed.'
         );
       });
+
+      it('says an assigned last step waits for the starter to finish it', async () => {
+        respondToGraphql(runbook, {
+          [getBookQuery]: { node: book },
+          [updateRunStateQuery]: {
+            updateRunState: {
+              nextArticle: null,
+              runState: { ...runningState, readyToFinish: true },
+              isAssignee: true
+            }
+          }
+        });
+
+        const result = await callTool(conn.client, TOOL, {
+          bookUid: 'bk_flow',
+          articleUid: 'ar_last',
+          runStateUid: 'rs_1'
+        });
+
+        expect(variablesOf(runbook, finishProcessQuery)).toEqual([]);
+        expect(result.content[0].text).toContain('runbook-finish-process');
+        expect(result.content[0].text).toContain('It is not completed yet.');
+      });
     });
 
     it('hides the next article when it is assigned to someone else', async () => {

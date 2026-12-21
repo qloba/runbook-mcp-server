@@ -1655,13 +1655,11 @@ Only input elements with type="checkbox" can use string[] type.
           article = data.updateRunState.nextArticle;
           runState = data.updateRunState.runState;
           if (data.updateRunState.isAssignee) {
+            const text = runState?.readyToFinish
+              ? `The step was submitted. All the steps are done, and the process now waits for the user who started it to confirm and complete it with \`${withPrefix('finish-process')}\`. It is not completed yet.`
+              : 'The assigned process has been completed.';
             return {
-              content: [
-                {
-                  type: 'text',
-                  text: 'The assigned process has been completed.'
-                }
-              ]
+              content: [{ type: 'text', text }]
             };
           }
         } else {
