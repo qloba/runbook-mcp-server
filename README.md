@@ -136,13 +136,11 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, a new process will be created.
     - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body. Only input elements with type="checkbox" can use string[] type.
 - **`reject-process`**
-  - Reject a workflow process from its current step back to an earlier step, with a comment. Only an assignee of the current step can reject it. `get-process` returns `canReject`, `rejectableArticles`, `defaultRejectArticle`, `rejectedAt` and the rejection history (`comments`) in its `runState`.
+  - Reject a workflow process from its current step back to the step where the previous handler took over, with a comment. Only an assignee of the current step can reject it. `get-process` returns `canReject`, `rejectedAt` and the rejection history (`comments`) in its `runState`.
   - Required inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'.
     - `articleUid` (string): ID of the current step. It always starts with 'ar_'.
     - `comment` (string): Why the process is rejected. Up to 5000 characters.
-  - Optional inputs:
-    - `targetArticleUid` (string): ID of the step to reject the process to. If omitted, the process goes back to the step where the previous handler took over.
 
 ### Skills
 

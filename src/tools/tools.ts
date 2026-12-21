@@ -1484,9 +1484,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
                         processedArticles: runState.processedArticles,
                         rejectedAt: runState.rejectedAt,
                         comments: runState.comments,
-                        canReject: runState.canReject,
-                        rejectableArticles: runState.rejectableArticles,
-                        defaultRejectArticle: runState.defaultRejectArticle
+                        canReject: runState.canReject
                       }
                     : null,
                   currentArticle: {
@@ -1696,7 +1694,7 @@ Only input elements with type="checkbox" can use string[] type.
     },
 
     [withPrefix('reject-process')]: {
-      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. Only an assignee of the current step can reject it: check \`canReject\`, \`rejectableArticles\` and \`defaultRejectArticle\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the target onward become unprocessed again; the values already entered are kept. Confirm the reason and the target step with the user before calling it.`,
+      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. The process goes back to the step where the previous handler took over. Only an assignee of the current step can reject it: check \`canReject\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the one it goes back to onward become unprocessed again; the values already entered are kept. Confirm the reason with the user before calling it.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -1712,11 +1710,6 @@ Only input elements with type="checkbox" can use string[] type.
             type: 'string',
             description:
               'Why the process is rejected, shown to the person who has to redo the step. Up to 5000 characters.'
-          },
-          targetArticleUid: {
-            type: 'string',
-            description:
-              "ID of the step to reject the process to, one of the `rejectableArticles`. It always starts with 'ar_'. If omitted, the process goes back to the `defaultRejectArticle`, the step where the previous handler took over."
           }
         },
         required: ['runStateUid', 'articleUid', 'comment']
@@ -1731,22 +1724,17 @@ Only input elements with type="checkbox" can use string[] type.
       handler: async ({
         runStateUid,
         articleUid,
-        comment,
-        targetArticleUid
+        comment
       }: {
         runStateUid: string;
         articleUid: string;
         comment: string;
-        targetArticleUid?: string | null;
       }) => {
         const variables: RejectRunStateMutationVariables = {
           uid: runStateUid,
           articleUid,
           comment
         };
-        if (targetArticleUid != null) {
-          variables.targetArticleUid = targetArticleUid;
-        }
         const data: RejectRunStateMutation = await runbook.graphql<
           any,
           RejectRunStateMutation,

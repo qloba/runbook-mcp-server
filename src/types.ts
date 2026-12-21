@@ -232,8 +232,6 @@ export type GetRunStateQuery = {
     rejectedAt: string | null;
     comments: Array<RunStateComment>;
     canReject: boolean;
-    rejectableArticles: Array<ArticleRef>;
-    defaultRejectArticle: ArticleRef | null;
     book: Book;
   };
 };
@@ -270,7 +268,6 @@ export type RejectRunStateMutationVariables = {
   uid: string;
   articleUid: string;
   comment: string;
-  targetArticleUid?: string | null;
 };
 
 export type GetMyRunStatesQuery = {

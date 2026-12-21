@@ -52,14 +52,6 @@ export default `
           createdAt
         }
         canReject
-        rejectableArticles {
-          uid
-          name
-        }
-        defaultRejectArticle {
-          uid
-          name
-        }
         book {
           ...Book
         }

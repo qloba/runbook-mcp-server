@@ -460,7 +460,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
       });
     });
 
-    it('passes the target step', async () => {
+    it('does not pass a target step', async () => {
       respondToGraphql(runbook, {
         [rejectRunStateQuery]: { rejectRunState: rejected }
       });
@@ -476,8 +476,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
         {
           uid: 'rs_1',
           articleUid: 'ar_3',
-          comment: 'Fix the amount',
-          targetArticleUid: 'ar_1'
+          comment: 'Fix the amount'
         }
       ]);
     });

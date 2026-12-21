@@ -166,9 +166,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
               ...runState,
               rejectedAt: '2026-10-02T00:00:00Z',
               comments: [comment],
-              canReject: true,
-              rejectableArticles: [{ uid: 'ar_initial', name: 'Apply' }],
-              defaultRejectArticle: { uid: 'ar_initial', name: 'Apply' }
+              canReject: true
             }
           }
         });
@@ -184,9 +182,7 @@ describe.each(ERAS)('%s era', (era: Era) => {
           processedArticles: [{ uid: 'ar_initial' }],
           rejectedAt: '2026-10-02T00:00:00Z',
           comments: [comment],
-          canReject: true,
-          rejectableArticles: [{ uid: 'ar_initial', name: 'Apply' }],
-          defaultRejectArticle: { uid: 'ar_initial', name: 'Apply' }
+          canReject: true
         });
       });
 

@@ -3,14 +3,12 @@ mutation rejectRunState(
   $uid: ID!
   $articleUid: ID!
   $comment: String!
-  $targetArticleUid: ID
 ) {
   rejectRunState(
     input: {
       uid: $uid
       articleUid: $articleUid
       comment: $comment
-      targetArticleUid: $targetArticleUid
     }
   ) {
     runState {

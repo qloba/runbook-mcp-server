@@ -49,7 +49,7 @@ When the next step belongs to someone else, stop there and tell the user who has
 
 ## 5. Reject a process
 
-An assignee of the current step can send the process back to an earlier step instead of submitting it, for example when an application has a mistake. In the \`runState\` of \`${withPrefix('get-process')}\`, \`canReject\` tells whether the user can, \`rejectableArticles\` lists the steps it can go back to, and \`defaultRejectArticle\` is the step used when none is given.
+An assignee of the current step can send the process back to an earlier step instead of submitting it, for example when an application has a mistake. \`canReject\` in the \`runState\` of \`${withPrefix('get-process')}\` tells whether the user can. The process goes back to the step where the previous handler took over.
 
-Ask the user for the reason and confirm the target step before calling \`${withPrefix('reject-process')}\` with \`runStateUid\`, \`articleUid\` (the current step), \`comment\` (the reason) and, to choose another step than the default, \`targetArticleUid\`. The steps from the target onward become unprocessed again, and the person at the target step is notified. If it fails because the process has changed, call \`${withPrefix('get-process')}\` again before retrying.`;
+Ask the user for the reason before calling \`${withPrefix('reject-process')}\` with \`runStateUid\`, \`articleUid\` (the current step) and \`comment\` (the reason). The steps from the one it goes back to onward become unprocessed again, and the person at that step is notified. If it fails because the process has changed, call \`${withPrefix('get-process')}\` again before retrying.`;
 }
