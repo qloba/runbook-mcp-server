@@ -34,8 +34,11 @@ const EXPECTED_TOOLS = [
   'move-article',
   'list-workflow-properties',
   'list-assigned-processes',
+  'list-my-processes',
   'get-process',
   'run-process',
+  'reject-process',
+  'finish-process',
   'upload-run-state-file'
 ];
 

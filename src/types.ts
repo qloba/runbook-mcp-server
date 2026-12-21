@@ -229,7 +229,61 @@ export type GetRunStateQuery = {
       name: string;
       processed: boolean;
     } | null;
+    rejectedAt: string | null;
+    comments: Array<RunStateComment>;
+    canReject: boolean;
     book: Book;
+  };
+};
+
+export type ArticleRef = {
+  uid: string;
+  name: string;
+};
+
+export type RunStateComment = {
+  uid: string;
+  body: string;
+  user?: { name: string } | null;
+  article: ArticleRef | null;
+  targetArticle: ArticleRef | null;
+  createdAt: string;
+};
+
+export type RejectRunStateMutation = {
+  rejectRunState: {
+    runState: {
+      uid: string;
+      status: string;
+      rejectedAt: string | null;
+      currentArticle: ArticleRef | null;
+    } | null;
+    comment: RunStateComment | null;
+    success: boolean;
+    errors: MutationErrors;
+  };
+};
+
+export type RejectRunStateMutationVariables = {
+  uid: string;
+  articleUid: string;
+  comment: string;
+};
+
+export type GetMyRunStatesQuery = {
+  loginUser: {
+    runStates: {
+      nodes: Array<{
+        uid: string;
+        status: string;
+        createdAt: string;
+        completedAt: string | null;
+        rejectedAt: string | null;
+        readyToFinish: boolean;
+        currentArticle: (ArticleRef & { hasAssignees: boolean }) | null;
+        book: ArticleRef;
+      }>;
+    };
   };
 };
 

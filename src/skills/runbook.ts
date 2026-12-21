@@ -18,7 +18,7 @@ export function runbookSkill(withPrefix: (str: string) => string): string {
 | \`fo_\` | folder | \`${withPrefix('get-folder')}\` |
 | \`ca_\` | category | \`${withPrefix('list-categories')}\` |
 | \`ws_\` | workspace | \`${withPrefix('list-workspaces')}\`, \`${withPrefix('list-books')}\` (each book's workspace), or a \`/workspaces/<ID>\` URL |
-| \`rs_\` | process (run state) | \`${withPrefix('list-assigned-processes')}\`, \`${withPrefix('get-process')}\` |
+| \`rs_\` | process (run state) | \`${withPrefix('list-assigned-processes')}\`, \`${withPrefix('list-my-processes')}\`, \`${withPrefix('get-process')}\` |
 
 Mixing them up returns 403 or 404. Never make up an ID: take it from a tool result or a URL the user gave.
 

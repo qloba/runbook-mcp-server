@@ -18,6 +18,8 @@ import getFolderQuery from '../queries/getFolder';
 import updateRunStateQuery from '../queries/updateRunState';
 import finishProcessQuery from '../queries/finishProcess';
 import getAssignedRunStatesQuery from '../queries/getAssignedRunStates';
+import getMyRunStatesQuery from '../queries/getMyRunStates';
+import rejectRunStateQuery from '../queries/rejectRunState';
 import getWorkspacesQuery from '../queries/getWorkspaces';
 import createBookQuery from '../queries/createBook';
 import updateBookQuery from '../queries/updateBook';
@@ -27,7 +29,6 @@ import moveArticleQuery from '../queries/moveArticle';
 import getBookPropertiesQuery from '../queries/getBookProperties';
 import {
   Book,
-  RunState,
   GetBookQuery,
   GetBookByPathQuery,
   GetArticleQuery,
@@ -35,6 +36,9 @@ import {
   GetArticleWithPropertiesQuery,
   GetRunStateQuery,
   GetAssignedRunStatesQuery,
+  GetMyRunStatesQuery,
+  RejectRunStateMutation,
+  RejectRunStateMutationVariables,
   GetFolderQuery,
   UpdateRunStateMutation,
   UpdateRunStateMutationVariables,
@@ -95,6 +99,22 @@ Markdown format supports:
 
 function getWorkflowGuideNotice(withPrefix: (str: string) => string) {
   return `If the book is a workflow book (\`bookType: workflow\`), read the create-workflow skill first (or call \`${withPrefix('get-guide')}\` with \`name: "create-workflow"\`): each article is a step of the process, and form fields need the \`:::input\` syntax it describes.`;
+}
+
+/**
+ * Whether the user who started a process has to act next on it: it waits for
+ * their confirmation, or its current step has no assignees (such a step is
+ * processed by the user who started the process). A step with assignees is
+ * found with list-assigned-processes, even when the user is one of them.
+ */
+function isMyTurn(
+  runState: GetMyRunStatesQuery['loginUser']['runStates']['nodes'][number]
+): boolean {
+  if (runState.status === 'completed') return false;
+  if (runState.readyToFinish) return true;
+  const article = runState.currentArticle;
+  if (!article) return false;
+  return !article.hasAssignees;
 }
 
 function jsonResult(value: unknown): CallToolResult {
@@ -1261,6 +1281,73 @@ Use it to check that field names are unique in the workflow, that no step asks a
       }
     },
 
+    [withPrefix('list-my-processes')]: {
+      description: `List the Runbook workflow processes that the current user started, newest first. By default it returns those still in progress, including those rejected back to an earlier step (\`rejectedAt\` is set) and those whose steps are all done and that wait for the user to confirm and complete them (\`readyToFinish\` is true; complete them with \`${withPrefix('finish-process')}\`). \`isMyTurn\` is true when the user has to act next as the one who started it: the current step has no assignees, or the process waits for their confirmation. When it is false, the process waits for the assignees of its current step, such as an approver. To list the processes assigned to the user, use \`${withPrefix('list-assigned-processes')}\` instead.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          status: {
+            type: 'string',
+            enum: ['in_progress', 'completed'],
+            description: 'Status of the processes to list',
+            default: 'in_progress'
+          },
+          limit: {
+            type: 'number',
+            description: 'Number of processes to retrieve',
+            default: 20
+          },
+          offset: {
+            type: 'number',
+            description: 'Number of processes to skip'
+          }
+        }
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: 'List My Processes'
+      },
+      handler: async ({
+        status,
+        limit,
+        offset
+      }: {
+        status?: string | null;
+        limit?: number | null;
+        offset?: number | null;
+      }) => {
+        const data: GetMyRunStatesQuery = await runbook.graphql({
+          query: getMyRunStatesQuery,
+          variables: {
+            status: status ?? 'in_progress',
+            first: limit ?? 20,
+            offset: offset ?? null
+          }
+        });
+        return jsonResult(
+          data.loginUser.runStates.nodes.map((runState) => ({
+            uid: runState.uid,
+            status: runState.status,
+            createdAt: runState.createdAt,
+            completedAt: runState.completedAt,
+            rejectedAt: runState.rejectedAt,
+            readyToFinish: runState.readyToFinish,
+            isMyTurn: isMyTurn(runState),
+            currentArticle: runState.currentArticle
+              ? {
+                  uid: runState.currentArticle.uid,
+                  name: runState.currentArticle.name
+                }
+              : null,
+            book: { uid: runState.book.uid, name: runState.book.name }
+          }))
+        );
+      }
+    },
+
     [withPrefix('get-process')]: {
       description:
         'Get the current step of a Runbook workflow process, with its form fields, by the book UID. Call this before run-process',
@@ -1296,7 +1383,7 @@ Use it to check that field names are unique in the workflow, that no step asks a
       }) => {
         let book: Book | null;
         let articleUid: string | null;
-        let runState: RunState | null = null;
+        let runState: GetRunStateQuery['node'] | null = null;
 
         // Check if the input is a URL or a book UID
         const isUrl = bookUid.startsWith('https://');
@@ -1352,6 +1439,28 @@ Use it to check that field names are unique in the workflow, that no step asks a
           } else {
             if (data.node.currentArticle) {
               articleUid = data.node.currentArticle.uid;
+            } else if (
+              data.node.readyToFinish &&
+              data.node.status !== 'completed'
+            ) {
+              return jsonResult({
+                uid: book.uid,
+                name: book.name,
+                workspace: {
+                  uid: book.workspace.uid,
+                  name: book.workspace.name
+                },
+                runState: {
+                  uid: runState.uid,
+                  status: runState.status,
+                  readyToFinish: true,
+                  processedArticles: runState.processedArticles,
+                  rejectedAt: runState.rejectedAt,
+                  comments: runState.comments
+                },
+                currentArticle: null,
+                message: `All the steps of this process are done, and it is waiting for confirmation before it is completed. Show the user the entered values in processedArticles, and once they confirm, complete it with \`${withPrefix('finish-process')}\`. Only the user who started the process can complete it.`
+              });
             } else {
               const text = `Run state with UID ${targetRunStateUid} may have been completed. No current article found.`;
               return {
@@ -1412,7 +1521,14 @@ Use it to check that field names are unique in the workflow, that no step asks a
                     ? {
                         uid: runState.uid,
                         status: runState.status,
-                        processedArticles: runState.processedArticles
+                        processedArticles: runState.processedArticles,
+                        rejectedAt: runState.rejectedAt,
+                        comments: runState.comments,
+                        // canReject is computed for the process's current
+                        // step, which may differ from the step returned here.
+                        canReject:
+                          runState.canReject &&
+                          runState.currentArticle?.uid === article.uid
                       }
                     : null,
                   currentArticle: {
@@ -1539,13 +1655,11 @@ Only input elements with type="checkbox" can use string[] type.
           article = data.updateRunState.nextArticle;
           runState = data.updateRunState.runState;
           if (data.updateRunState.isAssignee) {
+            const text = runState?.readyToFinish
+              ? `The step was submitted. All the steps are done, and the process now waits for the user who started it to confirm and complete it with \`${withPrefix('finish-process')}\`. It is not completed yet.`
+              : 'The assigned process has been completed.';
             return {
-              content: [
-                {
-                  type: 'text',
-                  text: 'The assigned process has been completed.'
-                }
-              ]
+              content: [{ type: 'text', text }]
             };
           }
         } else {
@@ -1571,7 +1685,7 @@ Only input elements with type="checkbox" can use string[] type.
         }
         let message = null;
         if (article && article.hasAssignees && !article.isAssigned) {
-          message = `The article with UID ${articleUid} has assignees, but you are not assigned to it. Please assign yourself to the article to continue.`;
+          message = `The step was submitted. The next step "${article.name}" (UID ${article.uid}) is assigned to someone else, so the process now waits for its assignee to act. You cannot continue it.`;
           article = null;
         }
         if (runState.readyToFinish) {
@@ -1618,6 +1732,124 @@ Only input elements with type="checkbox" can use string[] type.
             }
           ]
         };
+      }
+    },
+
+    [withPrefix('reject-process')]: {
+      description: `Reject a Runbook workflow process from its current step back to an earlier step, with a comment that tells the person why. The process goes back to the step where the previous handler took over. Only an assignee of the current step can reject it: check \`canReject\` in the \`runState\` that \`${withPrefix('get-process')}\` returns first. The steps from the one it goes back to onward become unprocessed again and have to be submitted again in order. Their values stay in \`processedArticles\` until then, but submitting a step replaces all its values, so each of them must be submitted with all its fields, not only the corrected ones. Confirm the reason with the user before calling it.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          runStateUid: {
+            type: 'string',
+            description: "ID of the run state. It always starts with 'rs_'."
+          },
+          articleUid: {
+            type: 'string',
+            description: `ID of the current step of the process, the \`currentArticle.uid\` that \`${withPrefix('get-process')}\` returns. It always starts with 'ar_'.`
+          },
+          comment: {
+            type: 'string',
+            description:
+              'Why the process is rejected, shown to the person who has to redo the step. Up to 5000 characters.'
+          }
+        },
+        required: ['runStateUid', 'articleUid', 'comment']
+      },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Reject Process'
+      },
+      handler: async ({
+        runStateUid,
+        articleUid,
+        comment
+      }: {
+        runStateUid: string;
+        articleUid: string;
+        comment: string;
+      }) => {
+        const variables: RejectRunStateMutationVariables = {
+          uid: runStateUid,
+          articleUid,
+          comment
+        };
+        const data: RejectRunStateMutation = await runbook.graphql<
+          any,
+          RejectRunStateMutation,
+          RejectRunStateMutationVariables
+        >({
+          query: rejectRunStateQuery,
+          variables
+        });
+        const result = data.rejectRunState;
+        if (!result.success) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Error: ${JSON.stringify(result.errors ?? [])}\nThe process may have moved on since it was read. Call \`${withPrefix('get-process')}\` again to read its current state before retrying.`
+              }
+            ],
+            isError: true
+          };
+        }
+        return jsonResult({
+          runState: result.runState,
+          comment: result.comment
+        });
+      }
+    },
+
+    [withPrefix('finish-process')]: {
+      description: `Complete a Runbook workflow process whose steps are all done and that is waiting for confirmation (\`readyToFinish\` is true in \`${withPrefix('get-process')}\` or \`${withPrefix('list-my-processes')}\`). Only the user who started the process can complete it. Show the user the entered values and confirm with them before calling it. It returns the finish message of the workflow.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          runStateUid: {
+            type: 'string',
+            description: "ID of the run state. It always starts with 'rs_'."
+          }
+        },
+        required: ['runStateUid']
+      },
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+        title: 'Finish Process'
+      },
+      handler: async ({ runStateUid }: { runStateUid: string }) => {
+        const data: FinishProcessMutation = await runbook.graphql<
+          any,
+          FinishProcessMutation,
+          FinishProcessMutationVariables
+        >({
+          query: finishProcessQuery,
+          variables: { uid: runStateUid }
+        });
+        const result = data.finishProcess;
+        if (!result.success) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Error: ${JSON.stringify(result.errors ?? [])}\nSome steps may not be done yet. Call \`${withPrefix('get-process')}\` to read the current step.`
+              }
+            ],
+            isError: true
+          };
+        }
+        return jsonResult({
+          runState: result.runState
+            ? { uid: result.runState.uid, status: result.runState.status }
+            : null,
+          message: result.finishMessage
+        });
       }
     },
 
