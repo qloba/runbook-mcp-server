@@ -163,8 +163,15 @@ Field types, attributes, choices and a complete example step, for the \`:::input
 | \`defaultValue="…"\` | The initial value for \`defaultSource="static"\`. For \`select\`, \`radio\` and \`checkbox\` it must be one of the choices. |
 | \`alignment="…"\` | \`horizontal\` or \`vertical\` layout of the choices. \`radio\` and \`checkbox\` only. |
 | \`maxFiles=N\` | Maximum number of files. \`file\` only. |
+| \`unit="…"\` | Unit shown with the value, up to 20 characters, such as \`円\`, \`kg\` or \`$\`. \`number\` only. |
+| \`unitPosition="…"\` | \`suffix\` (after the value, the default) or \`prefix\` (before it). \`number\` only. |
+| \`thousandsSeparator=true\` | Show the value with a comma every three digits. \`number\` only. |
+| \`min="…"\` / \`max="…"\` | Smallest / largest value allowed, inclusive; decimals are allowed. A value out of range is rejected when the step is run. \`number\` only. |
+| \`decimalPlaces=N\` | Number of digits allowed after the decimal point, 0-10. A value with more is rejected when the step is run. \`number\` only. |
 
 Quote string values with double quotes; \`true\`, \`false\` and numbers need no quotes.
+
+A \`number\` value is stored as digits only: the unit and the commas are added only where it is displayed (the results and emails), so do not put them in the label or ask for them in the value. An invalid \`min\`, \`max\`, \`decimalPlaces\` or \`unitPosition\` is dropped when the article is saved.
 
 ## Choices
 
@@ -229,8 +236,8 @@ Choices are read from the \`value\` attribute of the markup. The value is what g
 </select>
 :::
 
-:::input number { uid="new5" required=true }
-金額（円）
+:::input number { uid="new5" required=true unit="円" thousandsSeparator=true min="1" decimalPlaces=0 }
+金額
 税込金額を入力してください
 :::
 
