@@ -1569,8 +1569,8 @@ Use it to check that field names are unique in the workflow, that no step asks a
           },
           propertyValues: {
             type: 'object',
-            description: `Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body.
-Only input elements with type="checkbox" can use string[] type.
+            description: `Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`:::input\` elements in the article body.
+Only input elements with type="checkbox" or type="file" take string[]; for a file field, pass the uids returned by \`${withPrefix('upload-run-state-file')}\`.
 # Example:
 
 ## article body
