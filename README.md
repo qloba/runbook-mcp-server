@@ -1,6 +1,6 @@
 # Runbook MCP server
 
-This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow listing, reading, and searching over documents.
+This MCP server integrates with [Runbook](https://www.runbookapp.com/) so that an AI can search, read and write documents, run business workflows (processes), and build workflow books with their input forms.
 
 ## Components
 
@@ -134,7 +134,7 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
     - `articleUid` (string): ID of the article. It always starts with 'ar_'. The article UID is included in the return value of \`get-process\` and \`run-process\`.
   - Optional inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'. If not provided, a new process will be created.
-    - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to \`::::input\` elements in the article body. Only input elements with type="checkbox" can use string[] type.
+    - `propertyValues` (object): Property values to pass to the process. This is an object whose keys are strings and values are string or string[]. Properties correspond to `:::input` elements in the article body. Only `checkbox` and `file` fields take string[]; for a `file` field, pass the `uid`s returned by `upload-run-state-file`.
 - **`reject-process`**
   - Reject a workflow process from its current step back to the step where the previous handler took over, with a comment. Only an assignee of the current step can reject it. `get-process` returns `canReject`, `rejectedAt` and the rejection history (`comments`) in its `runState`.
   - Required inputs:
@@ -145,6 +145,12 @@ This MCP server integrates with [Runbook](https://www.runbookapp.com/) to allow 
   - Complete a workflow process whose steps are all done and that waits for confirmation (`readyToFinish`). Only the user who started the process can complete it. Returns the workflow's finish message.
   - Required inputs:
     - `runStateUid` (string): ID of the run state. It always starts with 'rs_'.
+- **`upload-run-state-file`**
+  - Get a presigned URL to upload a file for a `file` field of a workflow process. The tool does not upload the file itself: it returns an `upload_url` and a `uid`. The client uploads the file contents to `upload_url` with an HTTP PUT (with the `Content-Type` header set to `content_type` if given), then passes the `uid` in `run-process` `propertyValues` as an array, such as `{ "<field uid>": ["<file uid>"] }`.
+  - Required inputs:
+    - `filename` (string): Name of the file to upload, such as `document.pdf`.
+  - Optional inputs:
+    - `content_type` (string): Content type of the file, such as `application/pdf`.
 
 ### Skills
 
@@ -161,11 +167,23 @@ The server publishes [Agent Skills](https://agentskills.io/) through the MCP [Sk
 
 - Node.js >= v20.0.0
 
-### Usage with Desktop App
+## Configuration
 
-To integrate this server with the desktop app, add the following to your app's server configuration:
+The server needs the URL of your Runbook organization and an API token. Each setting can be given in several ways; the first one found wins:
 
-#### Configure Claude Desktop
+1. Command line arguments
+2. Environment variables
+3. The config file `dist/env/config.json` (`{ "baseUrl": "...", "apiToken": "...", "prefix": "..." }`)
+
+| Command line | Environment variable | Description |
+|---|---|---|
+| `--base-url` | `RUNBOOK_BASE_URL` | URL of your Runbook organization, such as `https://<YOUR_SUBDOMAIN>.runbook.jp`. |
+| `--api-token` | `RUNBOOK_API_TOKEN` | Your Runbook API token. |
+| `--prefix` | `RUNBOOK_PREFIX` | Optional prefix of the tool names. Default: `runbook`, which gives tool names such as `runbook-get-article`. Give each server a different prefix when you connect to several Runbook organizations at once. |
+
+## Usage
+
+### Configure Claude Desktop
 
 **Recommended: Install as Desktop Extension (.mcpb)**
 
@@ -193,12 +211,12 @@ Alternatively, add the following to your claude_desktop_config.json:
 }
 ```
 
-#### Configure Cursor
+### Configure Cursor
 
 Add MCP server with following command.
 
 ```
-npx -y @runbook-docs/mcp-server --api-token=your-api-tokan --base-url=https://yourdomain.runbook.jp
+npx -y @runbook-docs/mcp-server --api-token=your-api-token --base-url=https://yourdomain.runbook.jp
 ```
 
 ## Markdown Format
@@ -240,6 +258,68 @@ When creating or updating articles, the body content uses Markdown format with t
   graph TD;
   ```
   ````
+
+### Form fields (workflow books)
+
+In a workflow book (`bookType: workflow`), each article is a step of the process, and each `:::input` block in its body becomes a form field of the step:
+
+```
+:::input <type> { uid="<id>" <attributes…> }
+<field name>
+<help text (optional)>
+<choices (select / radio / checkbox only)>
+:::
+```
+
+- The braces and `uid` are mandatory: a block without `uid` is dropped. For a new field, write a placeholder unique within the article (`uid="new1"`, `uid="new2"`, …); Runbook replaces it with a real ID when the article is saved. For an existing field, keep the `uid` that `get-article` returns, because conditions, notifications and stored values refer to it.
+- The second line is the field name; the optional third line is help text shown under it.
+- The closing line is `:::` alone. Leave a blank line before and after each block, and keep blocks at the top level: not inside a list, quote, table, callout or `:::details` block.
+- `create-article` and `update-article` return the saved fields as `properties`, and a `warning` when some blocks were dropped.
+
+Field types: `text`, `textarea`, `email`, `url`, `number`, `date`, `time`, `datetime`, `select`, `radio`, `checkbox` and `file`.
+
+Attributes:
+
+| Attribute | Meaning |
+|---|---|
+| `required=true` | The step cannot be completed while the field is empty. |
+| `readOnly=true` | The value cannot be edited; it keeps its default. |
+| `defaultSource="…"` | Initial value: `static` (from `defaultValue`), `user_name`, `user_email`, `custom_user_field` (key in `defaultValue`) or `now` (`date`, `time`, `datetime`). |
+| `defaultValue="…"` | Initial value for `defaultSource="static"`. |
+| `alignment="…"` | `horizontal` or `vertical`. `radio` and `checkbox` only. |
+| `maxFiles=N` | Maximum number of files. `file` only. |
+| `unit="…"`, `unitPosition="…"`, `thousandsSeparator=true`, `min="…"`, `max="…"`, `decimalPlaces=N` | Display and range of the value. `number` only. |
+
+Choices are given as HTML; the `value` attribute is what gets stored:
+
+```
+:::input select { uid="new1" required=true }
+部署
+<select>
+<option value="営業部">営業部</option>
+<option value="開発部">開発部</option>
+</select>
+:::
+
+:::input radio { uid="new2" required=true alignment="horizontal" }
+申請区分
+<label><input type="radio" value="新規" />新規</label>
+<label><input type="radio" value="変更" />変更</label>
+:::
+
+:::input number { uid="new3" required=true unit="円" thousandsSeparator=true min="1" decimalPlaces=0 }
+金額
+税込金額を入力してください
+:::
+
+:::input file { uid="new4" maxFiles=5 }
+領収書
+:::
+```
+
+The full reference, with an example step, is in the `create-workflow` skill (`references/input-fields.md`), which `get-guide` also returns.
+
+When a process is run, the values are passed to `run-process` in `propertyValues`, keyed by the field IDs. `checkbox` and `file` fields take an array; files are uploaded first with `upload-run-state-file`.
 
 ## License
 
