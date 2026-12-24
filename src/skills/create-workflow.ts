@@ -89,7 +89,7 @@ Leave a blank line before and after each block. Blocks must sit at the **top lev
 - Start each step with a sentence or two on what the person does in this step and why. Put caveats in \`:::callout warning\`.
 - Group the fields of a long form under \`##\` headings. Never use \`#\`, which is the article title.
 - Ask for each piece of information once in the whole workflow; do not make a later step re-enter what an earlier step collected.
-- On review or approval steps, collect the decision as a field, such as a \`radio\` "承認結果" with "承認" / "差し戻し" and a \`textarea\` "コメント", so the human can branch and notify on it.
+- On review or approval steps, rely on Runbook's standard rejection (差し戻し): the approver approves by completing the step, and sends the process back by rejecting it with a comment. Rejection returns the process to the step where the previous handler took over, notifies the person there, and keeps the comment in the process's history. Do not add a field such as a \`radio\` "承認結果" with "承認" / "差し戻し" for this: choosing "差し戻し" in a field sends nothing back, and the process goes on to the next step. Add fields to an approval step only for what the approver has to record, such as an optional \`textarea\` "承認コメント", or for a decision that the human branches on to choose between later steps. Assign the step to the approver, since only an assignee of the current step can reject it; other notifications on rejection, such as an email to the requester, are workflow actions the human sets up (see "Hand-off").
 - Mark a field \`required\` only when the process cannot go on without it.
 - Fill in what is already known about the person with \`defaultSource\` (\`user_name\`, \`user_email\`, \`now\`) instead of making them type it.
 - The article name is the step name shown in the process. Keep it short and action-oriented ("申請内容の入力", "上長承認").
@@ -125,7 +125,7 @@ When the steps are written, give the user:
 3. What to set up in the Runbook web UI, naming steps and fields as \`${withPrefix('list-workflow-properties')}\` lists them:
    - conditional branching, for example "show the step '部長承認' only when '金額（円）' is 100000 or more";
    - the assignees of each step;
-   - workflow actions, for example "email the requester when '承認結果' is '差し戻し'".`;
+   - workflow actions, which can also be triggered when the process is rejected or completed, for example "email the requester when the process is rejected" or "email the accounting team when the process is completed".`;
 }
 
 export function inputFieldsReference(
